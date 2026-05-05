@@ -1,10 +1,19 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { AudioContextProvider } from "@/components/audio/AudioContextProvider";
 import { AtoControlProvider } from "@/components/controls/AtoControlContext";
 import { useKeyboardControl } from "@/components/controls/useKeyboardControl";
+import { PerfTierProvider } from "@/components/perf/PerfTier";
+import StatsOverlay from "@/components/perf/StatsOverlay";
+import WebGLContextLost from "@/components/failsafe/WebGLContextLost";
 
 // Canvas é client-only — ssr:false evita prerender de WebGL no build.
 const SceneRoot = dynamic(() => import("@/components/canvas/SceneRoot"), {
@@ -12,45 +21,50 @@ const SceneRoot = dynamic(() => import("@/components/canvas/SceneRoot"), {
 });
 
 /**
- * Wrapper client que monta SceneRoot persistente e os overlays DOM
- * dos atos por cima. Layouts persistem entre rotas-irmãs no App
- * Router, então /ato/1 → /ato/2 NÃO desmonta o Canvas: organismo
- * neural fica vivo continuamente e o mood interpola via GSAP.
+ * Wrapper client que monta SceneRoot persistente, Providers, hotkeys
+ * globais, painel de stats e failsafe de WebGL context loss.
  */
 export default function AtoLayoutClient({ children }: { children: ReactNode }) {
-  // Leitura do ?audio=lfo direto do window (evita Suspense com static export)
   const [forceLFO, setForceLFO] = useState(false);
+  const [statsVisible, setStatsVisible] = useState(false);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("audio") === "lfo") setForceLFO(true);
+    // Permite habilitar stats com ?stats=1 também
+    if (params.get("stats") === "1") setStatsVisible(true);
   }, []);
 
+  const toggleStats = useCallback(() => setStatsVisible((v) => !v), []);
+
   return (
-    <AudioContextProvider forceLFO={forceLFO}>
-      <AtoControlProvider>
-        <KeyboardControlBinder />
-        <Suspense fallback={null}>
-          <SceneRoot />
-        </Suspense>
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 1,
-            pointerEvents: "none",
-          }}
-        >
-          {children}
-        </div>
-      </AtoControlProvider>
-    </AudioContextProvider>
+    <PerfTierProvider>
+      <AudioContextProvider forceLFO={forceLFO}>
+        <AtoControlProvider>
+          <KeyboardControlBinder onToggleStats={toggleStats} />
+          <Suspense fallback={null}>
+            <SceneRoot />
+          </Suspense>
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 1,
+              pointerEvents: "none",
+            }}
+          >
+            {children}
+          </div>
+          <StatsOverlay visible={statsVisible} />
+          <WebGLContextLost />
+        </AtoControlProvider>
+      </AudioContextProvider>
+    </PerfTierProvider>
   );
 }
 
-function KeyboardControlBinder() {
-  // Hotkeys globais: ←→, [], R, Home/End, M (mic toggle).
-  // Stats overlay (Shift+F) chega em U9.
-  useKeyboardControl();
+function KeyboardControlBinder({ onToggleStats }: { onToggleStats: () => void }) {
+  useKeyboardControl({ onToggleStats });
   return null;
 }
