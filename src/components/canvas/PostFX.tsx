@@ -15,22 +15,22 @@ type Props = {
   enableChromaticAberration?: boolean;
 };
 
-const CA_OFFSET = new Vector2(0.0008, 0.0012);
+const CA_OFFSET = new Vector2(0.0006, 0.0009);
 
 /**
- * Post-processamento. Bloom + CA controláveis via tier (U9 desliga
- * em hardware fraco). Vignette sempre on (custo mínimo, vende foco).
+ * Post-processamento. Bloom calibrado bem baixo + threshold alto para
+ * só os picos brilharem (não a cena inteira). Chromatic aberration
+ * sutil só em hardware top.
  */
 export default function PostFX({
-  bloomIntensity = 0.7,
+  bloomIntensity = 0.25,
   enableBloom = true,
-  enableChromaticAberration = true,
+  enableChromaticAberration = false,
 }: Props) {
   if (!enableBloom && !enableChromaticAberration) {
-    // Tier safe — só Vignette
     return (
       <EffectComposer multisampling={0}>
-        <Vignette eskil={false} offset={0.1} darkness={0.85} />
+        <Vignette eskil={false} offset={0.15} darkness={0.85} />
       </EffectComposer>
     );
   }
@@ -40,8 +40,8 @@ export default function PostFX({
       {enableBloom ? (
         <Bloom
           intensity={bloomIntensity}
-          luminanceThreshold={0.2}
-          luminanceSmoothing={0.95}
+          luminanceThreshold={0.7}
+          luminanceSmoothing={0.6}
           mipmapBlur
         />
       ) : (
@@ -57,7 +57,7 @@ export default function PostFX({
       ) : (
         <></>
       )}
-      <Vignette eskil={false} offset={0.1} darkness={0.85} />
+      <Vignette eskil={false} offset={0.15} darkness={0.85} />
     </EffectComposer>
   );
 }

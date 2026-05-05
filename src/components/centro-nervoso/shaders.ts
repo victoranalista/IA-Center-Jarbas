@@ -2,14 +2,14 @@
  * Shaders do organismo "Centro Nervoso".
  *
  * Vertex: simplex 3D → curl noise → displacement com modulação por
- * uMoodDisplace (preset) e uAudioRMS (mic ou LFO). Gera um vWorldPos e
- * vDisplaceMag para o fragment misturar cores iridescentes.
+ * uMoodDisplace (preset) e uAudioRMS (mic ou LFO).
  *
  * Fragment: alpha radial suave + paleta tripla iridescente baseada em
- * displacement magnitude e uMoodHueShift. Fade por profundidade para
- * sensação de volume.
+ * displacement magnitude e uMoodHueShift.
  *
- * Simplex noise 3D é a versão Ashima/IQ canônica (BSD-style, public-use).
+ * Calibração: alpha por partícula MUITO baixo (0.10 base) porque com
+ * AdditiveBlending dezenas de partículas sobrepostas somam até estourar.
+ * Point size formula tunada para ~2-6px no viewport típico.
  */
 
 const SIMPLEX_3D = /* glsl */ `
@@ -93,9 +93,9 @@ export const ORGANISM_VERTEX_SHADER = /* glsl */ `
   uniform float uMoodDisplace;
   uniform float uMoodDensity;
   uniform float uAudioRMS;
-  uniform float uActiveCluster; // 0..3 — usado em ATO 2 (papéis); 0 = todos ativos
+  uniform float uActiveCluster;
   attribute vec3 aSeed;
-  attribute float aCluster;     // 0..2 indica de qual papel a partícula faz parte
+  attribute float aCluster;
 
   varying float vDisplaceMag;
   varying float vClusterFade;
@@ -107,14 +107,12 @@ export const ORGANISM_VERTEX_SHADER = /* glsl */ `
     float t = uTime * uMoodSpeed;
     vec3 p = position;
 
-    // Curl noise para fluxo orgânico divergence-free
     vec3 c = curlNoise(p * 0.4 + aSeed * 0.6 + vec3(t * 0.1));
     float audioPulse = uAudioRMS * 0.18;
     p += c * (uMoodDisplace + audioPulse);
 
     vDisplaceMag = clamp(length(c), 0.0, 1.0);
 
-    // Cluster fade: se uActiveCluster > 0.5, partículas fora do cluster ativo desaparecem
     if (uActiveCluster < 0.5) {
       vClusterFade = 1.0;
     } else {
@@ -124,7 +122,10 @@ export const ORGANISM_VERTEX_SHADER = /* glsl */ `
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
-    gl_PointSize = uMoodDensity * 2.5 * (300.0 / max(-mvPosition.z, 0.01));
+
+    // Tunada: 50/z em vez de 300/z para evitar partículas gigantes que
+    // somam para branco em additive blending.
+    gl_PointSize = uMoodDensity * 1.4 * (50.0 / max(-mvPosition.z, 0.01));
 
     vWorldPos = p;
   }
@@ -138,20 +139,17 @@ export const ORGANISM_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uMoodColorC;
   uniform float uMoodHueShift;
   uniform float uMoodOpacity;
-  uniform float uAudioRMS;
 
   varying float vDisplaceMag;
   varying float vClusterFade;
   varying vec3 vWorldPos;
 
   void main() {
-    // Alpha radial suave (partícula = ponto difuso, não quadrado)
     vec2 uv = gl_PointCoord.xy - 0.5;
     float dist = length(uv);
     if (dist > 0.5) discard;
-    float core = 1.0 - smoothstep(0.10, 0.50, dist);
+    float core = 1.0 - smoothstep(0.0, 0.5, dist);
 
-    // Mistura iridescente: 3 cores moduladas por displaceMag e tempo
     float t = vDisplaceMag * 2.2 + uMoodHueShift;
     float mixAB = sin(t * 3.14159) * 0.5 + 0.5;
     float mixABC = sin(t * 6.28318 + 1.5708) * 0.35 + 0.5;
@@ -159,13 +157,11 @@ export const ORGANISM_FRAGMENT_SHADER = /* glsl */ `
     vec3 colorAB = mix(uMoodColorA, uMoodColorB, mixAB);
     vec3 color = mix(colorAB, uMoodColorC, mixABC);
 
-    // Realce sutil pelo audio (a "respiração")
-    color += uAudioRMS * 0.08;
-
-    // Fade por profundidade (sensação de volume)
     float depthFade = exp(-abs(vWorldPos.z) * 0.04);
 
-    float alpha = core * uMoodOpacity * vClusterFade * depthFade;
+    // Multiplicador 0.12 baixinho — additive blending acumula muito,
+    // qualquer valor maior que ~0.15 estoura para branco no centro.
+    float alpha = core * uMoodOpacity * vClusterFade * depthFade * 0.12;
     gl_FragColor = vec4(color, alpha);
   }
 `;
