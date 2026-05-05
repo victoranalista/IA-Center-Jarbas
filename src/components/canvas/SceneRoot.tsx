@@ -1,28 +1,30 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { useParams } from "next/navigation";
 import { useMemo } from "react";
 import { useAudio } from "@/components/audio/AudioContextProvider";
-import Organism from "../centro-nervoso/Organism";
-import { moodForAto } from "../centro-nervoso/moods";
+import { useAtoControl } from "@/components/controls/AtoControlContext";
+import { MOODS } from "@/components/centro-nervoso/moods";
+import Organism from "@/components/centro-nervoso/Organism";
+import CameraTimeline from "./CameraTimeline";
 import PostFX from "./PostFX";
 
 /**
- * Canvas raiz, montado em app/ato/AtoLayoutClient.tsx. Como layouts
- * persistem entre rotas-irmãs no App Router, o organismo NÃO desmonta
- * ao trocar de ato — apenas o mood interpola via GSAP no Organism.
+ * Canvas raiz, montado em app/ato/AtoLayoutClient.tsx (persistente
+ * entre rotas-irmãs). Lê ato/beat do AtoControlContext e propaga para
+ * Organism (mood + activeCluster) e CameraTimeline (waypoints).
  */
 export default function SceneRoot() {
-  const params = useParams<{ id?: string }>();
   const { audioRef } = useAudio();
+  const { atoId, beatId, beat, ato } = useAtoControl();
 
-  const atoId = useMemo(() => {
-    const id = Number(params?.id ?? "1");
-    return Number.isFinite(id) && id >= 1 && id <= 6 ? id : 1;
-  }, [params?.id]);
+  const mood = useMemo(() => {
+    const moodName = ato?.mood ?? "calm";
+    return MOODS[moodName] ?? MOODS.calm;
+  }, [ato]);
 
-  const mood = useMemo(() => moodForAto(atoId), [atoId]);
+  const activeCluster = beat?.activeCluster ?? 0;
+  const cacheKey = `${atoId}.${beatId}`;
 
   return (
     <div
@@ -42,10 +44,11 @@ export default function SceneRoot() {
           depth: true,
         }}
         dpr={[1, 2]}
-        camera={{ position: [0, 0, 8], fov: 55, near: 0.1, far: 100 }}
+        camera={{ position: [0, 0, 14], fov: 55, near: 0.1, far: 100 }}
         style={{ background: "#050409" }}
       >
-        <Organism mood={mood} audioRef={audioRef} />
+        <Organism mood={mood} audioRef={audioRef} activeCluster={activeCluster} />
+        <CameraTimeline beat={beat} cacheKey={cacheKey} />
         <PostFX bloomIntensity={mood.bloomIntensity} />
       </Canvas>
     </div>
