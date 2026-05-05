@@ -39,3 +39,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# kiosk profile (created by start-kiosk.bat)
+scripts/.chrome-profile/
+
+# IDE
+.vscode/
+.idea/
+
+# generated PDFs from fallback script
+docs/PDF-fallback.pdf

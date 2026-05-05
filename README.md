@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Centro Nervoso — IA Center
 
-## Getting Started
+Apresentação cinemática Next.js 16.2 que substitui slides em uma talk corporativa de ~17-22 min sobre o que a TI faz e a visão de transformar a organização em IA Center. Roda local em modo kiosk no notebook plugado no telão. Veja `docs/README-ensaio.md` para o manual de ensaio e do dia.
 
-First, run the development server:
+## Stack
 
-```bash
+- **Next.js 16.2** (App Router · static export · TypeScript)
+- **React 19.2**
+- **React Three Fiber 9.6** + **drei 10.7** + postprocessing (WebGL2)
+- **GSAP 3.15** (timeline de câmera entre waypoints)
+- **Web Audio API** + **Meyda** (audio-reactive RMS + 3 bandas FFT)
+- **NumberFlow** (contadores cinemáticos)
+- **detect-gpu** (perf tier + degradação elegante)
+
+## Comandos
+
+```powershell
+# Desenvolvimento (dev server)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+
+# Build de produção (gera ./out)
+npm run build
+
+# Servir build estático em http://localhost:3000
+npx serve out -p 3000
+
+# Apresentação (kiosk Chrome — Windows)
+.\scripts\start-kiosk.bat
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Decisões de arquitetura
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Documento completo de planejamento: `../../docs/plans/2026-05-04-001-feat-ia-center-cinematic-presentation-plan.md`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Pontos-chave:
 
-## Learn More
+- **Local-only**: sem deploy, sem hospedagem. `npx serve` em `localhost:3000` + Chrome `--kiosk`.
+- **Servir via localhost (não `file://`)**: necessário para `getUserMedia` e Web Audio API.
+- **Um único organismo neural persistente** entre os 6 atos — mood (paleta, densidade, displacement, bloom, speed) muda enquanto câmera voa por waypoints. Sustenta a "jornada contínua sem cortes".
+- **Estado em URL** `/ato/N#beat-M` permite hotkey-restore robusto.
+- **Audio-reactive sutil**: RMS suavizada + 3 bandas FFT, gate -45dB para ignorar HVAC. Fallback LFO se mic indisponível.
 
-To learn more about Next.js, take a look at the following resources:
+## Estrutura
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/
+  app/                   App Router
+    layout.tsx
+    page.tsx             Warm-up + start screen + mic permission
+    ato/[id]/page.tsx    Router para os 6 atos
+  components/
+    canvas/              R3F Scene + CameraTimeline + PostFX
+    centro-nervoso/      Organism + shaders + moods
+    audio/               useAudioReactive + AudioWarmup
+    controls/            useKeyboardControl
+    perf/                perfTier + AdaptiveDPR
+    counters/            NumberFlow wrapper
+    failsafe/            WebGL context loss handler
+    atos/                Conteúdo dos 6 atos
+  lib/                   atos-config + timeline + url-state
+public/
+  decoders/              Draco + Basis Universal/KTX2
+  assets/                modelos, texturas, fontes
+  data/                  payload SOAP de exemplo (sintético)
+scripts/
+  start-kiosk.bat        Launcher do dia
+docs/
+  README-ensaio.md       Manual operacional
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Status
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Em desenvolvimento — ver `../../docs/plans/2026-05-04-001-feat-ia-center-cinematic-presentation-plan.md`.
