@@ -1,30 +1,38 @@
 @echo off
 REM ============================================================================
 REM  Centro Nervoso — Launcher de DESENVOLVIMENTO
-REM  Departamento de TI / IA Center
-REM
-REM  Sobe 3 processos em paralelo a partir do terminal:
-REM    1. Proxy OpenAI em http://localhost:3001 (reservado, fica ocioso
-REM       enquanto a landing/atos não usam IA)
-REM    2. Next.js dev server em http://localhost:3000 com hot-reload
-REM    3. Chrome em modo kiosk apontando para o site
-REM
-REM  Use este script para ITERAR (qualquer arquivo salvo = recarrega).
-REM  Para apresentação real (build estático otimizado), use start-kiosk.bat.
+REM  Sobe proxy + Next dev + Chrome --kiosk em um único comando.
+REM  Hot-reload ativo: salvar arquivo recarrega o browser.
 REM ============================================================================
 
 setlocal
 cd /d "%~dp0\.."
 
 echo.
+echo  Verificando portas 3000 e 3001 ...
+powershell -NoProfile -Command "$a=Test-NetConnection 127.0.0.1 -Port 3000 -InformationLevel Quiet -WarningAction SilentlyContinue; $b=Test-NetConnection 127.0.0.1 -Port 3001 -InformationLevel Quiet -WarningAction SilentlyContinue; if ($a -or $b) { Write-Host '  AVISO: portas 3000/3001 ja em uso. Rode npm run kiosk:stop primeiro.' -ForegroundColor Yellow; exit 1 }"
+if errorlevel 1 (
+  echo.
+  echo  Use:    npm run kiosk:stop
+  echo  Depois: npm run kiosk:dev
+  pause
+  exit /b 1
+)
+
 echo  [1/4] Iniciando proxy OpenAI em http://localhost:3001 ...
-start "centro-nervoso-proxy" /MIN cmd /c "node scripts/proxy.mjs"
+start "centro-nervoso-proxy" /MIN cmd /c "node scripts\proxy.mjs"
 
 echo  [2/4] Iniciando Next.js dev server (hot-reload) em http://localhost:3000 ...
 start "centro-nervoso-dev" /MIN cmd /c "npx next dev"
 
-echo  [3/4] Aguardando servicos subirem (pode levar 5-10s no primeiro boot) ...
-powershell -NoProfile -Command "do { try { (Invoke-WebRequest -Uri http://localhost:3000 -UseBasicParsing -TimeoutSec 1) | Out-Null; (Invoke-WebRequest -Uri http://localhost:3001/health -UseBasicParsing -TimeoutSec 1) | Out-Null; break } catch { Start-Sleep -Milliseconds 500 } } while ($true)"
+echo  [3/4] Aguardando servicos subirem (max 30s) ...
+powershell -NoProfile -Command "function Test-Port { param([int]$P) try { $c=New-Object System.Net.Sockets.TcpClient; $iar=$c.BeginConnect('127.0.0.1',$P,$null,$null); $ok=$iar.AsyncWaitHandle.WaitOne(300); $c.Close(); return $ok } catch { return $false } }; $deadline=(Get-Date).AddSeconds(30); while ((Get-Date) -lt $deadline) { if ((Test-Port 3000) -and (Test-Port 3001)) { exit 0 }; Start-Sleep -Milliseconds 400 }; Write-Host '  ERRO: timeout esperando 3000/3001' -ForegroundColor Red; exit 1"
+if errorlevel 1 (
+  echo.
+  echo  Algo nao subiu. Confira as janelas centro-nervoso-* minimizadas.
+  pause
+  exit /b 1
+)
 
 echo  [4/4] Abrindo Chrome em modo kiosk ...
 set "CHROME_EXE=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
@@ -48,9 +56,5 @@ start "" "%CHROME_EXE%" ^
   --user-data-dir="%~dp0\.chrome-profile"
 
 echo.
-echo  Pronto. Para encerrar tudo:
-echo    1. Alt+F4 no Chrome
-echo    2. Feche a janela "centro-nervoso-dev"
-echo    3. Feche a janela "centro-nervoso-proxy"
-echo  Ou rode: scripts\stop-kiosk.bat
+echo  Pronto. Para encerrar tudo:    npm run kiosk:stop
 endlocal
