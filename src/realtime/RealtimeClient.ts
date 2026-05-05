@@ -318,10 +318,10 @@ export class RealtimeClient {
     log("session.update");
     this.dc.send(JSON.stringify(update));
     this.debug("session_update");
-
-    // Auto-greeting depois que session.updated chegar de volta
-    setTimeout(() => this.triggerGreeting(), 800);
+    // Greeting dispara no evento session.updated (mais confiável que setTimeout)
   }
+
+  private greetingFired = false;
 
   sendUserText(text: string) {
     if (!this.dc || this.dc.readyState !== "open") {
@@ -370,8 +370,17 @@ export class RealtimeClient {
 
     switch (ev.type) {
       case "session.created":
+        log("session.created:", ev.session);
+        break;
+
       case "session.updated":
-        log("session info:", ev.session);
+        log("session.updated — config aplicada");
+        // Auto-greeting na primeira confirmação de configuração
+        if (!this.greetingFired) {
+          this.greetingFired = true;
+          log("disparando saudação inicial");
+          setTimeout(() => this.triggerGreeting(), 200);
+        }
         break;
 
       case "input_audio_buffer.speech_started": {

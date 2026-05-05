@@ -23,23 +23,28 @@ export default function WarmupPage() {
   const router = useRouter();
   const [starting, setStarting] = useState(false);
   const [bootCount, setBootCount] = useState(0);
-  const [now, setNow] = useState(() => new Date());
+  // Mantém null no render server (evita hydration mismatch); preenche client-side
+  const [nowText, setNowText] = useState<string>("--------------------");
 
   useEffect(() => {
     document.body.classList.add("show-cursor");
     return () => document.body.classList.remove("show-cursor");
   }, []);
 
-  // Boot lines typing in
+  // Boot lines typing in — usa intervalo fixo (não Math.random) para evitar
+  // qualquer chance de mismatch SSR/client com o componente sibling.
   useEffect(() => {
     if (bootCount >= BOOT_LINES.length) return;
-    const t = setTimeout(() => setBootCount((c) => c + 1), 380 + Math.random() * 220);
+    const t = setTimeout(() => setBootCount((c) => c + 1), 480);
     return () => clearTimeout(t);
   }, [bootCount]);
 
-  // Live clock for HUD
+  // Live clock — start no client com useEffect, nunca no render inicial.
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
+    const update = () =>
+      setNowText(new Date().toISOString().replace("T", " ").slice(0, 19));
+    update();
+    const t = setInterval(update, 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -138,9 +143,9 @@ export default function WarmupPage() {
       </div>
 
       {/* HUD bottom */}
-      <div className={`${styles.hud} ${styles.hudBottomLeft}`}>
+      <div className={`${styles.hud} ${styles.hudBottomLeft}`} suppressHydrationWarning>
         <div className={styles.hudValue}>
-          {now.toISOString().replace("T", " ").slice(0, 19)} UTC
+          {nowText} UTC
         </div>
       </div>
       <div className={`${styles.hud} ${styles.hudBottomRight}`}>
