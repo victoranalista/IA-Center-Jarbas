@@ -4,49 +4,60 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import styles from "./page.module.css";
 
-type MicStatus = "idle" | "granted" | "denied" | "unavailable";
+const KEY_STORAGE = "centro-nervoso.openai-key";
 
 export default function WarmupPage() {
   const router = useRouter();
-  const [micStatus, setMicStatus] = useState<MicStatus>("idle");
+  const [apiKey, setApiKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     document.body.classList.add("show-cursor");
+    if (typeof window !== "undefined") {
+      const stored = window.localStorage.getItem(KEY_STORAGE);
+      if (stored) setApiKey(stored);
+    }
     return () => document.body.classList.remove("show-cursor");
   }, []);
 
-  async function requestMic() {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setMicStatus("unavailable");
-      return false;
+  function persistKey(value: string) {
+    setApiKey(value);
+    if (typeof window !== "undefined") {
+      if (value) window.localStorage.setItem(KEY_STORAGE, value);
+      else window.localStorage.removeItem(KEY_STORAGE);
     }
+  }
+
+  async function startWithJarbas() {
+    if (!apiKey.trim()) {
+      alert("Cole a chave da OpenAI primeiro.");
+      return;
+    }
+    setStarting(true);
+    persistKey(apiKey.trim());
+
+    // Pré-concede mic para que /apresentacao não pause
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
-      });
-      stream.getTracks().forEach((t) => t.stop());
-      setMicStatus("granted");
-      return true;
+      if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((t) => t.stop());
+      }
     } catch {
-      setMicStatus("denied");
-      return false;
+      // segue mesmo sem mic concedido — Jarbas pede de novo
     }
-  }
 
-  async function startWithMic() {
-    setStarting(true);
-    await requestMic();
     document.body.classList.remove("show-cursor");
-    router.push("/ato/1/");
+    router.push("/apresentacao/");
   }
 
-  function startWithLFO() {
+  function startWithoutAI() {
     setStarting(true);
-    setMicStatus("denied");
     document.body.classList.remove("show-cursor");
     router.push("/ato/1/?audio=lfo");
   }
+
+  const keyValid = apiKey.trim().startsWith("sk-") && apiKey.trim().length > 20;
 
   return (
     <main className={styles.main}>
@@ -55,61 +66,84 @@ export default function WarmupPage() {
         <p className={styles.tag}>Departamento de TI · IA Center</p>
         <h1 className={styles.title}>Centro Nervoso</h1>
         <p className={styles.subtitle}>
-          Toda automação que você não vê está aqui.
+          Apresente com o Jarbas — ou sozinho, no modo cinemático.
         </p>
+
+        <div className={styles.keyBlock}>
+          <label className={styles.keyLabel}>
+            <span>Chave OpenAI</span>
+            <span className={styles.keyHint}>
+              {keyValid
+                ? "✓ guardada localmente neste notebook"
+                : "começa com sk- · usada só pelo browser, não sai do notebook"}
+            </span>
+          </label>
+          <div className={styles.keyRow}>
+            <input
+              className={styles.keyInput}
+              type={showKey ? "text" : "password"}
+              value={apiKey}
+              onChange={(e) => persistKey(e.target.value)}
+              placeholder="sk-..."
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className={styles.keyToggle}
+              onClick={() => setShowKey((v) => !v)}
+              aria-label="alternar visibilidade"
+            >
+              {showKey ? "ocultar" : "ver"}
+            </button>
+          </div>
+        </div>
 
         <div className={styles.actions}>
           <button
             className={styles.primaryButton}
-            onClick={startWithMic}
-            disabled={starting}
+            onClick={startWithJarbas}
+            disabled={starting || !keyValid}
           >
-            {starting ? "Iniciando…" : "Iniciar apresentação"}
+            {starting ? "Iniciando…" : "Apresentar com o Jarbas"}
           </button>
           <button
             className={styles.secondaryButton}
-            onClick={startWithLFO}
+            onClick={startWithoutAI}
             disabled={starting}
           >
-            Modo simulado (sem microfone)
+            Modo cinemático (sem IA)
           </button>
         </div>
 
-        <p className={styles.hint}>
-          {micStatus === "denied"
-            ? "Microfone negado — usando pulso simulado."
-            : micStatus === "unavailable"
-              ? "Microfone indisponível neste navegador — usando pulso simulado."
-              : "Recomenda-se conceder permissão de microfone para reatividade ao vivo."}
-        </p>
-
         <ul className={styles.hotkeys}>
           <li>
-            <kbd>→</kbd>
-            <kbd>←</kbd>
-            <span>avança / volta beat</span>
+            <kbd>Espaço</kbd>
+            <span>Jarbas se apresenta</span>
           </li>
           <li>
-            <kbd>[</kbd>
-            <kbd>]</kbd>
-            <span>pula ato anterior / próximo</span>
+            <kbd>1</kbd>
+            <span>Mostrar Financeiro · BB+ISSNet</span>
+          </li>
+          <li>
+            <kbd>2</kbd>–<kbd>6</kbd>
+            <span>RH · Admin · MKT · Sup. · Solar</span>
+          </li>
+          <li>
+            <kbd>Q</kbd>
+            <span>Visão IA Center</span>
+          </li>
+          <li>
+            <kbd>F</kbd>
+            <span>Frase final</span>
+          </li>
+          <li>
+            <kbd>0</kbd> / <kbd>Esc</kbd>
+            <span>Limpar seção</span>
           </li>
           <li>
             <kbd>R</kbd>
-            <span>reinicia ato</span>
-          </li>
-          <li>
-            <kbd>Home</kbd>
-            <kbd>End</kbd>
-            <span>primeiro / último</span>
-          </li>
-          <li>
-            <kbd>M</kbd>
-            <span>alterna mic ↔ simulado</span>
-          </li>
-          <li>
-            <kbd>Shift</kbd>+<kbd>F</kbd>
-            <span>painel de performance</span>
+            <span>Reconectar Jarbas</span>
           </li>
         </ul>
       </div>

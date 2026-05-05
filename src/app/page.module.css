@@ -70,6 +70,83 @@
   max-width: 32ch;
 }
 
+.keyBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 540px;
+  margin-top: 0.5rem;
+}
+
+.keyLabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.keyLabel > span:first-child {
+  color: var(--text-primary);
+  opacity: 0.85;
+}
+
+.keyHint {
+  color: var(--text-dim);
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-size: 0.7rem;
+  text-align: right;
+}
+
+.keyRow {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.keyInput {
+  flex: 1;
+  padding: 0.85rem 1rem;
+  background: rgba(10, 8, 22, 0.6);
+  border: 1px solid rgba(192, 153, 255, 0.18);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+  outline: none;
+  transition: border-color 200ms, box-shadow 200ms;
+}
+
+.keyInput:focus {
+  border-color: var(--neon-lavender);
+  box-shadow: 0 0 24px rgba(192, 153, 255, 0.18);
+}
+
+.keyToggle {
+  padding: 0 1rem;
+  background: rgba(192, 153, 255, 0.06);
+  border: 1px solid rgba(192, 153, 255, 0.18);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 200ms, border-color 200ms;
+}
+
+.keyToggle:hover {
+  color: var(--text-primary);
+  border-color: rgba(192, 153, 255, 0.4);
+}
+
 .actions {
   display: flex;
   gap: 1rem;
