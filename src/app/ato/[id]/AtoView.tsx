@@ -1,55 +1,49 @@
 "use client";
 
 /**
- * Placeholder — substituído por <Scene /> + <CameraTimeline /> em U2-U4.
- * Por enquanto serve apenas para validar que o roteamento + URL state
- * funciona com static export.
+ * Overlay DOM dos atos. Renderiza por cima do SceneRoot que vive em
+ * ato/layout.tsx. Substituído gradualmente em U5-U8 com conteúdo
+ * narrativo específico de cada ato.
  */
 export default function AtoView({ atoId }: { atoId: number }) {
   return (
     <main
       style={{
-        position: "fixed",
+        position: "absolute",
         inset: 0,
         display: "grid",
-        placeItems: "center",
-        background: "var(--bg-deep)",
-        color: "var(--text-primary)",
+        placeItems: "end center",
+        padding: "0 0 6vh 0",
       }}
     >
-      <div style={{ textAlign: "center" }}>
+      <div style={{ textAlign: "center", maxWidth: "60ch" }}>
         <p
           style={{
             fontFamily: "var(--font-mono)",
-            fontSize: "0.75rem",
-            letterSpacing: "0.3em",
+            fontSize: "0.7rem",
+            letterSpacing: "0.4em",
             textTransform: "uppercase",
             color: "var(--text-dim)",
-            marginBottom: "1rem",
+            opacity: 0.6,
+            marginBottom: "0.75rem",
           }}
         >
           ATO {atoId} / 6
         </p>
         <h2
           style={{
-            fontSize: "clamp(2rem, 5vw, 3.5rem)",
+            fontSize: "clamp(1.6rem, 3.5vw, 2.6rem)",
             fontWeight: 200,
             letterSpacing: "-0.03em",
-            opacity: 0.7,
+            opacity: 0.9,
+            background: "linear-gradient(135deg, var(--neon-lavender) 0%, var(--neon-magenta) 100%)",
+            WebkitBackgroundClip: "text",
+            backgroundClip: "text",
+            WebkitTextFillColor: "transparent",
           }}
         >
           {ATO_TITLES[atoId - 1]}
         </h2>
-        <p
-          style={{
-            marginTop: "2rem",
-            fontFamily: "var(--font-mono)",
-            fontSize: "0.85rem",
-            color: "var(--text-dim)",
-          }}
-        >
-          Cena 3D em construção (U2-U8)
-        </p>
       </div>
     </main>
   );
