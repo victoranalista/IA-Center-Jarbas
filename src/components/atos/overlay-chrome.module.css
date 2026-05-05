@@ -1,0 +1,306 @@
+/* Estilos compartilhados pelos overlays dos atos.
+   Evita repetição inline e mantém legibilidade visual coerente. */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+}
+
+.bottom {
+  align-content: end;
+  justify-content: center;
+  padding: 0 0 6vh 0;
+  text-align: center;
+}
+
+.center {
+  place-content: center center;
+  text-align: center;
+}
+
+.tag {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  opacity: 0.65;
+  margin-bottom: 0.7rem;
+}
+
+.title {
+  font-size: clamp(1.6rem, 3.5vw, 2.6rem);
+  font-weight: 200;
+  letter-spacing: -0.03em;
+  opacity: 0.92;
+  background: linear-gradient(
+    135deg,
+    var(--neon-lavender) 0%,
+    var(--neon-magenta) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 0.5rem;
+}
+
+.titleGolden {
+  background: linear-gradient(135deg, #ffd86b 0%, #ff9a5c 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.subtitle {
+  font-size: clamp(0.9rem, 1.4vw, 1.2rem);
+  color: var(--text-primary);
+  opacity: 0.7;
+  font-weight: 300;
+  max-width: 64ch;
+}
+
+.fadeIn {
+  animation: fadeIn 1.2s ease forwards;
+}
+
+.fraseFinal {
+  font-size: clamp(2.2rem, 5vw, 3.8rem);
+  font-weight: 200;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  background: linear-gradient(
+    135deg,
+    var(--neon-lavender) 0%,
+    var(--neon-magenta) 50%,
+    var(--neon-amber) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-align: center;
+  max-width: 22ch;
+  text-wrap: balance;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.counters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(280px, 1fr));
+  gap: 3rem;
+  margin-top: 1.5rem;
+}
+
+.counter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.counterValue {
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-weight: 200;
+  letter-spacing: -0.04em;
+  font-family: var(--font-display);
+  color: var(--neon-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.counterLabel {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  max-width: 24ch;
+  text-align: center;
+}
+
+.papelLabel {
+  font-size: clamp(1.5rem, 3vw, 2.4rem);
+  font-weight: 200;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  opacity: 0.95;
+}
+
+.papelDescription {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-top: 0.5rem;
+}
+
+.dualPanel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  width: 100%;
+  max-width: 1200px;
+  padding: 0 4rem;
+  align-content: center;
+}
+
+.dualSide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.dualSideRight {
+  text-align: right;
+}
+
+.dualLabel {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+}
+
+.dualLabelGrey {
+  color: var(--text-dim);
+}
+
+.dualLabelGold {
+  color: #ffc868;
+}
+
+.dualMetric {
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  font-weight: 200;
+  letter-spacing: -0.02em;
+}
+
+.dualMetricGrey {
+  color: var(--text-dim);
+}
+
+.dualMetricGold {
+  color: #ffc868;
+}
+
+.dualText {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  opacity: 0.8;
+}
+
+.soapBlock {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  background: rgba(40, 8, 16, 0.7);
+  border: 1px solid rgba(163, 51, 51, 0.4);
+  padding: 1.2rem 1.5rem;
+  border-radius: 8px;
+  max-width: 720px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #ff8a8a;
+  text-align: left;
+  box-shadow: 0 0 60px rgba(163, 51, 51, 0.3);
+  animation: soapEnter 1s ease forwards;
+}
+
+.soapDissolve {
+  animation: soapDissolve 1.5s forwards;
+}
+
+@keyframes soapEnter {
+  from { opacity: 0; transform: scale(0.94); filter: blur(6px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+@keyframes soapDissolve {
+  0%   { opacity: 1; filter: blur(0); transform: translateX(0) rotate(0); }
+  60%  { opacity: 0.7; filter: blur(3px); transform: translateX(50px) rotate(2deg); }
+  100% { opacity: 0; filter: blur(20px); transform: translateX(180px) rotate(8deg) scale(0.5); }
+}
+
+.jsonChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+  max-width: 800px;
+}
+
+.jsonChip {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  background: rgba(255, 200, 104, 0.08);
+  border: 1px solid rgba(255, 200, 104, 0.4);
+  padding: 0.7rem 1.1rem;
+  border-radius: 999px;
+  color: #ffe2a8;
+  box-shadow: 0 0 30px rgba(255, 200, 104, 0.25);
+  animation: chipEnter 0.8s ease forwards;
+  opacity: 0;
+}
+
+@keyframes chipEnter {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.setorBadge {
+  display: inline-block;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(192, 153, 255, 0.1);
+  border: 1px solid rgba(192, 153, 255, 0.25);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  margin-bottom: 1rem;
+}
+
+.ghostUI {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  opacity: 0.5;
+  background: rgba(20, 18, 32, 0.4);
+  border: 1px dashed rgba(192, 153, 255, 0.15);
+  padding: 1rem;
+  border-radius: 8px;
+  max-width: 480px;
+  text-align: left;
+  white-space: pre-wrap;
+  filter: grayscale(0.6);
+}
+
+.ghostUIIntervened {
+  animation: ghostDissolve 1.2s forwards;
+}
+
+@keyframes ghostDissolve {
+  0%   { opacity: 0.5; filter: grayscale(0.6) blur(0); transform: scale(1); }
+  100% { opacity: 0; filter: grayscale(1) blur(12px); transform: scale(0.9); }
+}
+
+.acceleratedResult {
+  font-size: clamp(1.4rem, 2.6vw, 2.1rem);
+  font-weight: 200;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, var(--neon-cyan) 0%, var(--neon-amber) 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: fadeIn 0.8s ease forwards;
+  text-align: center;
+  max-width: 30ch;
+}

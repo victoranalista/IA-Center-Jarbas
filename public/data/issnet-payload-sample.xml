@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:nfs="http://issnetonline.com.br/webservice/nfse">
+  <soap:Header/>
+  <soap:Body>
+    <nfs:RecepcionarLoteRpsRequest>
+      <nfs:cabecalho versao="2.04">
+        <nfs:versaoDados>2.04</nfs:versaoDados>
+      </nfs:cabecalho>
+      <nfs:loteRps Id="lote_001" versao="2.04">
+        <nfs:NumeroLote>0000001</nfs:NumeroLote>
+        <nfs:CpfCnpj>
+          <nfs:Cnpj>00000000000000</nfs:Cnpj>
+        </nfs:CpfCnpj>
+        <nfs:InscricaoMunicipal>0000000</nfs:InscricaoMunicipal>
+        <nfs:QuantidadeRps>1</nfs:QuantidadeRps>
+        <nfs:ListaRps>
+          <nfs:Rps>
+            <nfs:InfRps Id="rps_001">
+              <nfs:IdentificacaoRps>
+                <nfs:Numero>1</nfs:Numero>
+                <nfs:Serie>A</nfs:Serie>
+                <nfs:Tipo>1</nfs:Tipo>
+              </nfs:IdentificacaoRps>
+              <nfs:DataEmissao>2026-05-04T10:00:00</nfs:DataEmissao>
+            </nfs:InfRps>
+          </nfs:Rps>
+        </nfs:ListaRps>
+      </nfs:loteRps>
+    </nfs:RecepcionarLoteRpsRequest>
+  </soap:Body>
+</soap:Envelope>
