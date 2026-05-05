@@ -1,8 +1,6 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Sparkles } from "@react-three/drei";
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useMemo, useRef } from "react";
 import {
   AdditiveBlending,
@@ -21,9 +19,10 @@ import {
 } from "../jarbas/jarbas-shaders";
 
 /**
- * Cena 3D da landing. Núcleo orgânico ao centro, 3 anéis orbitais
- * inclinados, partículas finas drifting, halo radial atrás. Sem mic,
- * sem API, sem nada de rede — leve, autônoma, "vinda do futuro".
+ * Cena 3D da landing — versão LEVE. Sem postprocessing, sem Sparkles
+ * (cada Sparkle = um drawcall + textura), apenas: orb central + 3 anéis.
+ * Halo radial atrás. Bloom é simulado pelas próprias cores emissivas
+ * do shader. Hardware fraco roda 60fps tranquilo.
  */
 export default function LandingScene() {
   return (
@@ -31,34 +30,26 @@ export default function LandingScene() {
       gl={{
         antialias: true,
         alpha: false,
-        powerPreference: "high-performance",
+        powerPreference: "low-power",
         stencil: false,
-        depth: true,
+        depth: false,
       }}
-      dpr={[1, 1.5]}
+      dpr={[1, 1]}
       camera={{ position: [0, 0.4, 5], fov: 48, near: 0.1, far: 100 }}
       style={{ background: "#04020a" }}
     >
       <Halo />
       <CoreOrb />
-      <Ring radius={2.2} thickness={0.012} tilt={[Math.PI / 5, 0, 0]} hue="#c099ff" speed={0.15} />
-      <Ring radius={2.65} thickness={0.008} tilt={[0, Math.PI / 6, Math.PI / 3]} hue="#5cf2ff" speed={-0.09} />
-      <Ring radius={3.1} thickness={0.006} tilt={[Math.PI / 3.5, Math.PI / 4, 0]} hue="#ffc868" speed={0.06} />
-
-      <Sparkles count={220} scale={[10, 7, 8]} size={2.4} speed={0.18} color="#c099ff" opacity={0.45} />
-      <Sparkles count={120} scale={[14, 4, 14]} size={1.6} speed={0.25} color="#5cf2ff" opacity={0.32} />
-
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.7} luminanceThreshold={0.45} luminanceSmoothing={0.85} mipmapBlur />
-        <Vignette eskil={false} offset={0.2} darkness={0.85} />
-      </EffectComposer>
+      <Ring radius={2.0} thickness={0.012} tilt={[Math.PI / 5, 0, 0]} hue="#c099ff" speed={0.15} />
+      <Ring radius={2.45} thickness={0.008} tilt={[0, Math.PI / 6, Math.PI / 3]} hue="#5cf2ff" speed={-0.09} />
+      <Ring radius={2.85} thickness={0.006} tilt={[Math.PI / 3.5, Math.PI / 4, 0]} hue="#ffc868" speed={0.06} />
     </Canvas>
   );
 }
 
 function CoreOrb() {
   const meshRef = useRef<Mesh>(null);
-  const geometry = useMemo(() => new IcosahedronGeometry(1.05, 5), []);
+  const geometry = useMemo(() => new IcosahedronGeometry(1.0, 4), []);
 
   const material = useMemo(() => {
     return new ShaderMaterial({
@@ -66,13 +57,12 @@ function CoreOrb() {
       fragmentShader: ORB_FRAGMENT_SHADER,
       uniforms: {
         uTime: { value: 0 },
-        uSpeed: { value: 0.45 },
-        uDisplaceAmp: { value: 0.085 },
+        uSpeed: { value: 0.4 },
+        uDisplaceAmp: { value: 0.06 },
         uAudioRMS: { value: 0 },
-        uIntensity: { value: 0.85 },
-        uCoreColor: { value: new Color("#3b2a70") },
+        uIntensity: { value: 1.0 },
+        uCoreColor: { value: new Color("#2c1f54") },
         uGlowColor: { value: new Color("#bd92ff") },
-        uShimmerColor: { value: new Color("#ffc868") },
       },
     });
   }, []);
@@ -90,7 +80,7 @@ function CoreOrb() {
 
 function Halo() {
   const meshRef = useRef<Mesh>(null);
-  const geometry = useMemo(() => new PlaneGeometry(7, 7), []);
+  const geometry = useMemo(() => new PlaneGeometry(5, 5), []);
   const material = useMemo(
     () =>
       new ShaderMaterial({
@@ -98,7 +88,7 @@ function Halo() {
         fragmentShader: HALO_FRAGMENT_SHADER,
         uniforms: {
           uColor: { value: new Color("#bd92ff") },
-          uIntensity: { value: 0.55 },
+          uIntensity: { value: 0.7 },
           uAudioRMS: { value: 0 },
         },
         transparent: true,
@@ -130,7 +120,7 @@ function Ring({
 }) {
   const meshRef = useRef<Mesh>(null);
   const geometry = useMemo(
-    () => new TorusGeometry(radius, thickness, 24, 240),
+    () => new TorusGeometry(radius, thickness, 16, 120),
     [radius, thickness],
   );
   const material = useMemo(
@@ -141,7 +131,6 @@ function Ring({
           uniform float uSpeed;
           varying float vBand;
           void main() {
-            // Banda animada ao longo do anel para sensação de fluxo
             float a = atan(position.y, position.x);
             vBand = sin(a * 4.0 + uTime * uSpeed * 6.28318) * 0.5 + 0.5;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);

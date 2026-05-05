@@ -1,12 +1,17 @@
 /**
  * RealtimeClient — wrapper sobre a OpenAI Realtime API com WebRTC.
  *
- * Usa endpoints estáveis e formato canônico documentado:
- *  - Mint:  POST /v1/realtime/sessions
- *  - SDP:   POST /v1/realtime?model=...
+ * Endpoints GA (validados em maio/2026):
+ *  - Mint:  POST /v1/realtime/client_secrets
+ *           body:    { session: { type:"realtime", model, audio:{output:{voice}} } }
+ *           returns: { value: "ek_..." }   ← TOP-LEVEL value, sem wrapper
+ *  - SDP:   POST /v1/realtime/calls?model=gpt-realtime
+ *           auth:    Bearer ${ephemeral}
+ *           ctype:   application/sdp
  *
- * Envia logs detalhados ao console (prefixo [rt]) para debug ao vivo.
- * Tudo passa pelo proxy local em :3001 (que injeta o Authorization).
+ * session.update GA usa shape NESTED em audio.{input,output}.{format,voice,...}
+ * e a chave é `output_modalities`, não `modalities`. Tudo o resto não-default
+ * precisa estar nesse formato pra a API aceitar.
  */
 
 import { JARBAS_SYSTEM_PROMPT } from "./system-prompt";
@@ -17,19 +22,10 @@ const PROXY_BASE =
     ? `http://${window.location.hostname}:3001`
     : "http://localhost:3001";
 
-/**
- * Modelo conservador e bem testado. Pode ser sobrescrito por
- * NEXT_PUBLIC_REALTIME_MODEL (.env.local) caso a sua conta tenha
- * acesso a um modelo mais novo.
- */
 const REALTIME_MODEL =
-  process.env.NEXT_PUBLIC_REALTIME_MODEL || "gpt-4o-realtime-preview-2024-12-17";
+  process.env.NEXT_PUBLIC_REALTIME_MODEL || "gpt-realtime";
 
-/**
- * Vozes garantidamente disponíveis: alloy, ash, ballad, coral, echo,
- * sage, shimmer, verse. Override via NEXT_PUBLIC_REALTIME_VOICE.
- */
-const VOICE = process.env.NEXT_PUBLIC_REALTIME_VOICE || "alloy";
+const VOICE = process.env.NEXT_PUBLIC_REALTIME_VOICE || "marin";
 
 const log = (...args: unknown[]) => console.log("[rt]", ...args);
 const warn = (...args: unknown[]) => console.warn("[rt]", ...args);
@@ -88,7 +84,7 @@ export class RealtimeClient {
   constructor(apiKey: string, callbacks: Callbacks = {}) {
     this.apiKey = apiKey;
     this.cb = callbacks;
-    log("modelo:", REALTIME_MODEL, "voz:", VOICE);
+    log("init · model:", REALTIME_MODEL, "voice:", VOICE);
   }
 
   getState() {
@@ -128,56 +124,47 @@ export class RealtimeClient {
   }
 
   /**
-   * Cria sessão efêmera. Tenta /v1/realtime/sessions (estável) e cai
-   * para /v1/realtime/client_secrets se a primeira não existir.
+   * Mint efêmero — POST /v1/realtime/client_secrets
+   * Body NESTED: { session: { type:"realtime", model, audio:{output:{voice}} } }
+   * Response: { value: "ek_..." } — campo top-level value, NÃO client_secret.value.
    */
   private async mintEphemeralKey(): Promise<string> {
     const body = JSON.stringify({
-      model: REALTIME_MODEL,
-      voice: VOICE,
+      session: {
+        type: "realtime",
+        model: REALTIME_MODEL,
+        audio: { output: { voice: VOICE } },
+      },
     });
-    const headers = {
-      "Content-Type": "application/json",
-      "x-openai-key": this.apiKey,
-    };
 
-    log("mint: tentando /v1/realtime/sessions ...");
-    let r = await fetch(`${PROXY_BASE}/v1/realtime/sessions`, {
+    log("mint POST /v1/realtime/client_secrets");
+    const r = await fetch(`${PROXY_BASE}/v1/realtime/client_secrets`, {
       method: "POST",
-      headers,
+      headers: {
+        "Content-Type": "application/json",
+        "x-openai-key": this.apiKey,
+      },
       body,
     });
 
     if (!r.ok) {
       const text = await r.text();
-      warn("mint /sessions falhou:", r.status, text);
-      log("mint: tentando /v1/realtime/client_secrets ...");
-      r = await fetch(`${PROXY_BASE}/v1/realtime/client_secrets`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          session: {
-            type: "realtime",
-            model: REALTIME_MODEL,
-            audio: { output: { voice: VOICE } },
-          },
-        }),
-      });
-      if (!r.ok) {
-        const text2 = await r.text();
-        throw new Error(`mint failed (${r.status}): ${text2}`);
-      }
+      throw new Error(`mint failed (${r.status}): ${text}`);
     }
 
     const data = await r.json();
     log("mint resposta:", data);
-    // Sessions: { client_secret: { value: 'ek_...' } }
-    // Client_secrets: { value: 'ek_...' }
-    const ephemeral = data?.client_secret?.value ?? data?.value ?? "";
-    if (!ephemeral) {
-      throw new Error("ephemeral key não encontrado na resposta: " + JSON.stringify(data));
+
+    // GA: { value: "ek_..." } direto. Suporta também { client_secret: { value }}
+    // como fallback caso a API mude novamente.
+    const ephemeral =
+      data?.value ?? data?.client_secret?.value ?? data?.client_secret ?? "";
+    if (!ephemeral || typeof ephemeral !== "string") {
+      throw new Error(
+        "ephemeral não encontrado na resposta: " + JSON.stringify(data),
+      );
     }
-    log("ephemeral obtido (len " + ephemeral.length + ")");
+    log("ephemeral OK · len " + ephemeral.length);
     return ephemeral;
   }
 
@@ -191,7 +178,7 @@ export class RealtimeClient {
       this.debug("ephemeral_ok");
 
       // 2. Mic
-      log("solicitando getUserMedia ...");
+      log("getUserMedia ...");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -200,13 +187,12 @@ export class RealtimeClient {
         },
       });
       this.localStream = stream;
-      log("mic obtido, tracks:", stream.getAudioTracks().length);
+      log("mic OK · tracks:", stream.getAudioTracks().length);
       this.debug("mic_ok");
 
-      // 3. Peer connection
+      // 3. Peer connection — data channel ANTES do createOffer
       const pc = new RTCPeerConnection();
       this.pc = pc;
-      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
 
       pc.onconnectionstatechange = () => {
         log("pc.connectionState:", pc.connectionState);
@@ -220,17 +206,17 @@ export class RealtimeClient {
         log("pc.iceConnectionState:", pc.iceConnectionState);
       };
 
-      // Áudio de saída
+      // Output audio stream
       this.audioEl = new Audio();
       this.audioEl.autoplay = true;
       pc.ontrack = (e) => {
-        log("pc.ontrack — stream do modelo recebido");
+        log("pc.ontrack — output stream recebido");
         if (this.audioEl) this.audioEl.srcObject = e.streams[0];
         this.cb.onOutputStream?.(e.streams[0]);
         this.debug("output_track");
       };
 
-      // Data channel
+      // Data channel — nome DEVE ser exatamente "oai-events"
       const dc = pc.createDataChannel("oai-events");
       this.dc = dc;
       dc.onopen = () => {
@@ -245,18 +231,20 @@ export class RealtimeClient {
       dc.onerror = (e) => {
         err("data channel error:", e);
         this.debug("dc_error");
-        this.cb.onError?.("Data channel erro");
       };
       dc.onmessage = (e) => this.handleEvent(e.data);
 
-      // 4. SDP — endpoint estável /v1/realtime?model=...
-      log("criando offer SDP ...");
+      // Adiciona faixa de áudio do mic ANTES do createOffer
+      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+
+      // 4. SDP — POST /v1/realtime/calls?model=...
+      log("createOffer ...");
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      log("enviando offer SDP para /v1/realtime?model=" + REALTIME_MODEL);
+      log("POST /v1/realtime/calls?model=" + REALTIME_MODEL);
 
       const sdpResp = await fetch(
-        `${PROXY_BASE}/v1/realtime?model=${REALTIME_MODEL}`,
+        `${PROXY_BASE}/v1/realtime/calls?model=${REALTIME_MODEL}`,
         {
           method: "POST",
           headers: {
@@ -269,30 +257,11 @@ export class RealtimeClient {
 
       if (!sdpResp.ok) {
         const text = await sdpResp.text();
-        // Fallback: tenta /v1/realtime/calls?model=...
-        warn("SDP /v1/realtime falhou:", sdpResp.status, text);
-        log("SDP: tentando /v1/realtime/calls ...");
-        const sdpResp2 = await fetch(
-          `${PROXY_BASE}/v1/realtime/calls?model=${REALTIME_MODEL}`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/sdp",
-              "x-openai-key": ephemeral,
-            },
-            body: offer.sdp ?? "",
-          },
-        );
-        if (!sdpResp2.ok) {
-          const text2 = await sdpResp2.text();
-          throw new Error(`SDP failed (${sdpResp2.status}): ${text2}`);
-        }
-        const answerSDP = await sdpResp2.text();
-        await pc.setRemoteDescription({ type: "answer", sdp: answerSDP });
-      } else {
-        const answerSDP = await sdpResp.text();
-        await pc.setRemoteDescription({ type: "answer", sdp: answerSDP });
+        throw new Error(`SDP failed (${sdpResp.status}): ${text}`);
       }
+
+      const answerSDP = await sdpResp.text();
+      await pc.setRemoteDescription({ type: "answer", sdp: answerSDP });
       log("SDP exchange OK");
       this.debug("sdp_ok");
 
@@ -307,38 +276,50 @@ export class RealtimeClient {
     }
   }
 
+  /**
+   * session.update no FORMATO GA (nested em audio.{input,output}).
+   * - output_modalities (não 'modalities')
+   * - voice em audio.output.voice (não session.voice)
+   * - turn_detection em audio.input.turn_detection com semantic_vad +
+   *   create_response: true + interrupt_response: true (obrigatórios)
+   * - format como objeto {type, rate}, não string
+   */
   private configureSession() {
     if (!this.dc || this.dc.readyState !== "open") {
       warn("configureSession: dc não está open");
       return;
     }
-    // Formato canônico documentado da Realtime API
     const update = {
       type: "session.update",
       session: {
-        modalities: ["text", "audio"],
+        type: "realtime",
+        model: REALTIME_MODEL,
         instructions: JARBAS_SYSTEM_PROMPT,
-        voice: VOICE,
-        input_audio_format: "pcm16",
-        output_audio_format: "pcm16",
-        input_audio_transcription: { model: "whisper-1" },
-        turn_detection: {
-          type: "server_vad",
-          threshold: 0.5,
-          prefix_padding_ms: 300,
-          silence_duration_ms: 600,
-          create_response: true,
+        output_modalities: ["audio"],
+        audio: {
+          input: {
+            format: { type: "audio/pcm", rate: 24000 },
+            transcription: { model: "whisper-1" },
+            turn_detection: {
+              type: "semantic_vad",
+              create_response: true,
+              interrupt_response: true,
+            },
+          },
+          output: {
+            format: { type: "audio/pcm" },
+            voice: VOICE,
+          },
         },
         tools: REALTIME_TOOLS,
         tool_choice: "auto",
-        temperature: 0.8,
       },
     };
-    log("enviando session.update");
+    log("session.update");
     this.dc.send(JSON.stringify(update));
     this.debug("session_update");
 
-    // Auto-greeting: pede para Jarbas se apresentar imediatamente.
+    // Auto-greeting depois que session.updated chegar de volta
     setTimeout(() => this.triggerGreeting(), 800);
   }
 
@@ -384,7 +365,6 @@ export class RealtimeClient {
       return;
     }
 
-    // Log de TODOS os tipos de evento (compacto)
     log("evt:", ev.type);
     this.debug(ev.type);
 
@@ -427,7 +407,7 @@ export class RealtimeClient {
         break;
       }
 
-      // Aceita ambos os nomes (legacy + GA)
+      // GA: response.output_audio.delta (renomeado do beta response.audio.delta)
       case "response.audio.delta":
       case "response.output_audio.delta":
         if (this.state !== "speaking") this.setState("speaking");
@@ -471,15 +451,16 @@ export class RealtimeClient {
         break;
 
       case "error": {
-        const errObj = ev["error"] as { message?: string; type?: string } | undefined;
+        const errObj = ev["error"] as
+          | { message?: string; type?: string; code?: string }
+          | undefined;
         const msg = errObj?.message ?? "erro desconhecido";
         err("ERROR event:", errObj);
-        this.cb.onError?.(msg);
+        this.cb.onError?.(`${errObj?.code ?? "?"}: ${msg}`);
         break;
       }
 
       default:
-        // Outros eventos não tratados — só logam acima
         break;
     }
   }

@@ -1,13 +1,13 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useJarbas } from "./JarbasStateContext";
 import JarbasOrb from "./JarbasOrb";
 
 /**
- * Canvas do Jarbas. Câmera fixa, dpr conservador, bloom suave.
- * Antialias on para esferas mais limpas em qualquer DPR.
+ * Canvas do Jarbas — minimalista. SEM postprocessing (bloom causa
+ * pressão de memória GPU que pode disparar context-lost em hardware
+ * fraco/HMR). Visual depende do shader emissivo + halo + alpha.
  */
 export default function JarbasScene() {
   const { state, micRMSRef, outputRMSRef } = useJarbas();
@@ -25,19 +25,16 @@ export default function JarbasScene() {
         gl={{
           antialias: true,
           alpha: false,
-          powerPreference: "high-performance",
+          powerPreference: "low-power",
           stencil: false,
-          depth: true,
+          depth: false,
+          preserveDrawingBuffer: false,
         }}
-        dpr={[1, 1.25]}
+        dpr={[1, 1]}
         camera={{ position: [0, 0, 4], fov: 50, near: 0.1, far: 100 }}
         style={{ background: "#04020a" }}
       >
         <JarbasOrb state={state} micRMSRef={micRMSRef} outputRMSRef={outputRMSRef} />
-        <EffectComposer multisampling={0}>
-          <Bloom intensity={0.45} luminanceThreshold={0.55} luminanceSmoothing={0.85} mipmapBlur />
-          <Vignette eskil={false} offset={0.2} darkness={0.7} />
-        </EffectComposer>
       </Canvas>
     </div>
   );
