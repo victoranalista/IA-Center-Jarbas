@@ -17,6 +17,7 @@ import {
 } from "./shaders";
 import type { Mood } from "./moods";
 import { MOODS } from "./moods";
+import type { AudioState } from "@/components/audio/AudioContextProvider";
 
 type Props = {
   mood: Mood;
@@ -24,19 +25,19 @@ type Props = {
   count?: number;
   /** Cluster ativo no ATO 2 (1=sistemas, 2=Slack, 3=novos negócios). 0 = todos. */
   activeCluster?: number;
-  /** Audio RMS suavizado vindo do mic ou LFO (0..1). Provido por U3. */
-  audioRMS?: number;
+  /** Ref de estado de áudio fornecida pelo AudioContextProvider. */
+  audioRef?: React.MutableRefObject<AudioState>;
 };
 
 /**
- * Organismo neural persistente do site. ~500k partículas instanciadas
+ * Organismo neural persistente do site. ~200k partículas instanciadas
  * com curl-noise + iridescent shader. Mood transitions via GSAP tween.
  */
 export default function Organism({
   mood,
   count = 200_000,
   activeCluster = 0,
-  audioRMS = 0,
+  audioRef,
 }: Props) {
   const pointsRef = useRef<Points>(null);
 
@@ -98,13 +99,13 @@ export default function Organism({
         uMoodColorB: { value: mood.colorB.clone() },
         uMoodColorC: { value: mood.colorC.clone() },
         uActiveCluster: { value: activeCluster },
-        uAudioRMS: { value: audioRMS },
+        uAudioRMS: { value: 0 },
       },
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
     });
-    // O eslint-disable é proposital — só queremos um material por vida do componente.
+    // Materializa só uma vez por vida do componente.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -123,7 +124,7 @@ export default function Organism({
     tweenColor(u.uMoodColorC.value as Color, mood.colorC);
   }
 
-  // Tween dos parâmetros não-mood (cluster, audio) — mais rápido para resposta vívida.
+  // Tween dos parâmetros não-mood (cluster) — mais rápido para resposta vívida.
   if (material.uniforms.uActiveCluster.value !== activeCluster) {
     gsap.to(material.uniforms.uActiveCluster, {
       value: activeCluster,
@@ -131,11 +132,11 @@ export default function Organism({
       ease: "power2.out",
     });
   }
-  // Audio é atualizado por frame (sem tween — vem já suavizado de U3)
-  material.uniforms.uAudioRMS.value = audioRMS;
 
+  // Loop por frame: avança uTime, lê audio do ref (já suavizado pelo provider)
   useFrame((_, delta) => {
     material.uniforms.uTime.value += delta;
+    if (audioRef) material.uniforms.uAudioRMS.value = audioRef.current.rms;
   });
 
   return <points ref={pointsRef} geometry={geometry} material={material} frustumCulled={false} />;
@@ -151,5 +152,5 @@ function tweenColor(target: Color, dest: Color) {
   });
 }
 
-// Exporta MOODS para conveniência (evita import adicional em SceneRoot)
+// Re-exporta para conveniência
 export { MOODS };
