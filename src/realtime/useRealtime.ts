@@ -41,11 +41,20 @@ export function useRealtime(opts: UseRealtimeOptions = {}): UseRealtimeReturn {
   const optsRef = useRef(opts);
   optsRef.current = opts;
 
-  // Hidrata API key do localStorage
+  // Hidrata API key: localStorage primeiro, env var como fallback.
+  // Env var permite que a chave seja embutida no build via .env.local
+  // sem o usuário precisar colar no warm-up toda vez.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const stored = window.localStorage.getItem(KEY_STORAGE);
-    if (stored) setApiKeyState(stored);
+    if (stored) {
+      setApiKeyState(stored);
+      return;
+    }
+    const fromEnv = process.env.NEXT_PUBLIC_OPENAI_KEY;
+    if (fromEnv && fromEnv.startsWith("sk-")) {
+      setApiKeyState(fromEnv);
+    }
   }, []);
 
   const setApiKey = useCallback((key: string | null) => {

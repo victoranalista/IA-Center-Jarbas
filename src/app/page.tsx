@@ -16,7 +16,16 @@ export default function WarmupPage() {
     document.body.classList.add("show-cursor");
     if (typeof window !== "undefined") {
       const stored = window.localStorage.getItem(KEY_STORAGE);
-      if (stored) setApiKey(stored);
+      if (stored) {
+        setApiKey(stored);
+      } else {
+        // Fallback: chave de NEXT_PUBLIC_OPENAI_KEY (.env.local)
+        const fromEnv = process.env.NEXT_PUBLIC_OPENAI_KEY;
+        if (fromEnv && fromEnv.startsWith("sk-")) {
+          setApiKey(fromEnv);
+          window.localStorage.setItem(KEY_STORAGE, fromEnv);
+        }
+      }
     }
     return () => document.body.classList.remove("show-cursor");
   }, []);
