@@ -1,7 +1,8 @@
 /**
- * Shaders para o orbe Jarbas. Esfera Icosahedron com displacement por
- * simplex noise + audio (mic ou output). Fragment iridescente com
- * fresnel + shimmer.
+ * Shaders do orbe Jarbas. Esfera Icosahedron com displacement por
+ * simplex noise (uma única oitava — visual limpo, rápido) + audio.
+ * Fragment com fresnel + glow sutil. Sem shimmer agressivo: o objetivo
+ * é uma esfera viva mas SERENA, não um alien-blob.
  */
 
 const SIMPLEX_3D = /* glsl */ `
@@ -62,18 +63,15 @@ export const ORB_VERTEX_SHADER = /* glsl */ `
 
   varying vec3 vNormal;
   varying vec3 vWorldPos;
-  varying float vDisplace;
 
   ${SIMPLEX_3D}
 
   void main() {
     float t = uTime * uSpeed;
-    // Multi-oitava noise para sensação orgânica
-    float n1 = snoise(position * 1.2 + vec3(t * 0.4));
-    float n2 = snoise(position * 2.4 - vec3(t * 0.3, 0.0, t * 0.1));
-    float n = n1 * 0.7 + n2 * 0.3;
+    // Uma única oitava — superfície ondula suave, sem ruídos altos
+    float n = snoise(position * 1.2 + vec3(t * 0.4));
 
-    float audioMod = uAudioRMS * 0.35;
+    float audioMod = uAudioRMS * 0.25;
     float displacement = n * (uDisplaceAmp + audioMod);
 
     vec3 displaced = position + normal * displacement;
@@ -82,38 +80,30 @@ export const ORB_VERTEX_SHADER = /* glsl */ `
 
     vNormal = normalize(normalMatrix * normal);
     vWorldPos = displaced;
-    vDisplace = displacement;
   }
 `;
 
 export const ORB_FRAGMENT_SHADER = /* glsl */ `
   precision highp float;
 
-  uniform float uTime;
   uniform vec3 uCoreColor;
   uniform vec3 uGlowColor;
-  uniform vec3 uShimmerColor;
   uniform float uIntensity;
   uniform float uAudioRMS;
 
   varying vec3 vNormal;
   varying vec3 vWorldPos;
-  varying float vDisplace;
 
   void main() {
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
-    float fres = pow(1.0 - abs(dot(viewDir, vNormal)), 2.2);
+    float fres = pow(1.0 - abs(dot(viewDir, vNormal)), 2.0);
 
+    // Mistura simples: core no centro, glow na borda
     vec3 base = mix(uCoreColor, uGlowColor, fres);
 
-    // Shimmer iridescente correlacionado com displacement + tempo
-    float shimmer = sin(vDisplace * 28.0 + uTime * 1.5) * 0.5 + 0.5;
-    base += uShimmerColor * shimmer * fres * 0.4;
-
-    // Pulse sutil do audio na intensidade global
-    float audioBoost = uAudioRMS * 0.4;
-
+    float audioBoost = uAudioRMS * 0.3;
     vec3 color = base * (uIntensity + audioBoost);
+
     gl_FragColor = vec4(color, 1.0);
   }
 `;
@@ -136,11 +126,10 @@ export const HALO_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec2 c = vUv - 0.5;
     float dist = length(c);
-    // Anel suave com pico em ~0.35
-    float ring = exp(-pow((dist - 0.34) * 8.0, 2.0));
-    float core = exp(-pow(dist * 4.0, 2.0)) * 0.5;
-    float intensity = (ring + core) * (uIntensity + uAudioRMS * 0.6);
     if (dist > 0.5) discard;
-    gl_FragColor = vec4(uColor * intensity, intensity * 0.8);
+    // Falloff radial gaussiano simples
+    float falloff = exp(-pow(dist * 4.5, 2.0));
+    float intensity = falloff * (uIntensity + uAudioRMS * 0.4);
+    gl_FragColor = vec4(uColor * intensity, intensity * 0.6);
   }
 `;

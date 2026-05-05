@@ -6,9 +6,8 @@ import { useJarbas } from "./JarbasStateContext";
 import JarbasOrb from "./JarbasOrb";
 
 /**
- * Canvas dedicado ao Jarbas. Diferente do SceneRoot dos atos antigos:
- * câmera fixa, orbe central, nada de waypoints. Bloom suave para o
- * brilho do orbe.
+ * Canvas do Jarbas. Câmera fixa, dpr conservador, bloom suave.
+ * Antialias on para esferas mais limpas em qualquer DPR.
  */
 export default function JarbasScene() {
   const { state, micRMSRef, outputRMSRef } = useJarbas();
@@ -30,14 +29,14 @@ export default function JarbasScene() {
           stencil: false,
           depth: true,
         }}
-        dpr={[1, 1.5]}
+        dpr={[1, 1.25]}
         camera={{ position: [0, 0, 4], fov: 50, near: 0.1, far: 100 }}
         style={{ background: "#04020a" }}
       >
         <JarbasOrb state={state} micRMSRef={micRMSRef} outputRMSRef={outputRMSRef} />
         <EffectComposer multisampling={0}>
-          <Bloom intensity={0.55} luminanceThreshold={0.4} luminanceSmoothing={0.9} mipmapBlur />
-          <Vignette eskil={false} offset={0.15} darkness={0.7} />
+          <Bloom intensity={0.45} luminanceThreshold={0.55} luminanceSmoothing={0.85} mipmapBlur />
+          <Vignette eskil={false} offset={0.2} darkness={0.7} />
         </EffectComposer>
       </Canvas>
     </div>

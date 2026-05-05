@@ -10,24 +10,47 @@ const LandingScene = dynamic(
   { ssr: false },
 );
 
+const BOOT_LINES = [
+  "> INIT NEURAL CORE",
+  "> LOADING IA CENTER · v1.0",
+  "> AUDIO BUS  ............ ONLINE",
+  "> NEURAL ORB ............ ONLINE",
+  "> JARBAS    ............ STANDBY",
+  "> AGUARDANDO TOQUE",
+];
+
 export default function WarmupPage() {
   const router = useRouter();
   const [starting, setStarting] = useState(false);
+  const [bootCount, setBootCount] = useState(0);
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     document.body.classList.add("show-cursor");
     return () => document.body.classList.remove("show-cursor");
   }, []);
 
+  // Boot lines typing in
+  useEffect(() => {
+    if (bootCount >= BOOT_LINES.length) return;
+    const t = setTimeout(() => setBootCount((c) => c + 1), 380 + Math.random() * 220);
+    return () => clearTimeout(t);
+  }, [bootCount]);
+
+  // Live clock for HUD
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
   const enter = useCallback(() => {
     if (starting) return;
+    if (bootCount < BOOT_LINES.length) return; // só permite click após boot completo
     setStarting(true);
     document.body.classList.remove("show-cursor");
-    // Pequeno delay pra a animação de fade dar conta antes da troca de rota
-    setTimeout(() => router.push("/ato/1/"), 650);
-  }, [router, starting]);
+    setTimeout(() => router.push("/apresentacao/"), 700);
+  }, [router, starting, bootCount]);
 
-  // Atalho de teclado: qualquer tecla também entra
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowRight") {
@@ -38,6 +61,8 @@ export default function WarmupPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [enter]);
+
+  const ready = bootCount >= BOOT_LINES.length;
 
   return (
     <main
@@ -51,28 +76,75 @@ export default function WarmupPage() {
         <LandingScene />
       </div>
 
+      {/* SCANLINE overlay */}
+      <div className={styles.scanlines} aria-hidden />
+
+      {/* HUD corners */}
+      <div className={`${styles.hud} ${styles.hudTopLeft}`}>
+        <div className={styles.hudLabel}>SYS::BOOT</div>
+        <ul className={styles.bootList}>
+          {BOOT_LINES.slice(0, bootCount).map((line, i) => (
+            <li
+              key={i}
+              className={`${styles.bootLine} ${i === bootCount - 1 ? styles.bootLineLatest : ""}`}
+            >
+              {line}
+            </li>
+          ))}
+          {bootCount < BOOT_LINES.length && <li className={styles.bootCaret}>▌</li>}
+        </ul>
+      </div>
+
+      <div className={`${styles.hud} ${styles.hudTopRight}`}>
+        <div className={styles.hudLabel}>NODE :: 0001</div>
+        <div className={styles.hudValue}>
+          <span className={styles.hudDot} data-status="ok" />
+          OPERATIONAL
+        </div>
+      </div>
+
+      {/* Faixas verticais nos cantos */}
+      <div className={`${styles.dataStream} ${styles.streamLeft}`} aria-hidden>
+        {Array.from({ length: 12 }).map((_, i) => (
+          <span key={i} style={{ animationDelay: `${i * 0.4}s` }} />
+        ))}
+      </div>
+      <div className={`${styles.dataStream} ${styles.streamRight}`} aria-hidden>
+        {Array.from({ length: 12 }).map((_, i) => (
+          <span key={i} style={{ animationDelay: `${i * 0.5 + 0.2}s` }} />
+        ))}
+      </div>
+
+      {/* Centro */}
       <div className={styles.foreground}>
-        <div className={styles.tag}>
+        <div className={`${styles.tag} ${ready ? styles.tagOn : ""}`}>
           <span className={styles.tagDot} />
           DEPARTAMENTO DE TI · IA CENTER
         </div>
 
-        <h1 className={styles.title}>Centro Nervoso</h1>
+        <h1 className={`${styles.title} ${ready ? styles.titleOn : ""}`}>
+          <span aria-hidden className={styles.titleGhost}>Centro Nervoso</span>
+          Centro Nervoso
+        </h1>
 
-        <p className={styles.subtitle}>Toda automação que você não vê está aqui.</p>
+        <p className={`${styles.subtitle} ${ready ? styles.subtitleOn : ""}`}>
+          Toda automação que você não vê está aqui.
+        </p>
 
-        <div className={styles.cta}>
+        <div className={`${styles.cta} ${ready ? styles.ctaOn : ""}`}>
           <span className={styles.ctaPulse} />
           <span className={styles.ctaText}>Toque para iniciar</span>
         </div>
+      </div>
 
-        <div className={styles.foot}>
-          <span>v1.0 · 2026</span>
-          <span className={styles.footSep} aria-hidden>
-            ·
-          </span>
-          <span>17–22 min · ao vivo</span>
+      {/* HUD bottom */}
+      <div className={`${styles.hud} ${styles.hudBottomLeft}`}>
+        <div className={styles.hudValue}>
+          {now.toISOString().replace("T", " ").slice(0, 19)} UTC
         </div>
+      </div>
+      <div className={`${styles.hud} ${styles.hudBottomRight}`}>
+        <div className={styles.hudValue}>BUILD :: 2026.05 · LOCAL</div>
       </div>
     </main>
   );
