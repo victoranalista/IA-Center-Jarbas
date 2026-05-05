@@ -9,6 +9,8 @@
     "serve": "npx --yes serve out -p 3000",
     "proxy": "node scripts/proxy.mjs",
     "kiosk": "scripts\\start-kiosk.bat",
+    "kiosk:dev": "scripts\\start-kiosk-dev.bat",
+    "kiosk:stop": "scripts\\stop-kiosk.bat",
     "lint": "eslint"
   },
   "dependencies": {
