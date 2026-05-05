@@ -1,17 +1,12 @@
 /**
  * RealtimeClient — wrapper sobre a OpenAI Realtime API com WebRTC.
  *
- * Fluxo:
- *  1. mintEphemeralKey()  → POST /v1/realtime/client_secrets via proxy
- *  2. createPeerConnection() → RTCPeerConnection + mic track + data channel
- *  3. exchangeSDP() → POST /v1/realtime/calls com SDP offer
- *  4. configureSession() → session.update com instructions, voice, tools
- *  5. Eventos do data channel viram callbacks (onState, onTranscript, onTool)
- *  6. Áudio do modelo vem via pc.ontrack como MediaStreamTrack;
- *     conectamos um AnalyserNode para o orb pulsar com a voz do Jarbas.
+ * Usa endpoints estáveis e formato canônico documentado:
+ *  - Mint:  POST /v1/realtime/sessions
+ *  - SDP:   POST /v1/realtime?model=...
  *
- * Proxy local em http://localhost:3001 (ver scripts/proxy.mjs) injeta o
- * Authorization Bearer; cliente envia API key como x-openai-key header.
+ * Envia logs detalhados ao console (prefixo [rt]) para debug ao vivo.
+ * Tudo passa pelo proxy local em :3001 (que injeta o Authorization).
  */
 
 import { JARBAS_SYSTEM_PROMPT } from "./system-prompt";
@@ -22,8 +17,23 @@ const PROXY_BASE =
     ? `http://${window.location.hostname}:3001`
     : "http://localhost:3001";
 
-const REALTIME_MODEL = "gpt-realtime";
-const VOICE = "marin"; // calorosa, brasileira ok
+/**
+ * Modelo conservador e bem testado. Pode ser sobrescrito por
+ * NEXT_PUBLIC_REALTIME_MODEL (.env.local) caso a sua conta tenha
+ * acesso a um modelo mais novo.
+ */
+const REALTIME_MODEL =
+  process.env.NEXT_PUBLIC_REALTIME_MODEL || "gpt-4o-realtime-preview-2024-12-17";
+
+/**
+ * Vozes garantidamente disponíveis: alloy, ash, ballad, coral, echo,
+ * sage, shimmer, verse. Override via NEXT_PUBLIC_REALTIME_VOICE.
+ */
+const VOICE = process.env.NEXT_PUBLIC_REALTIME_VOICE || "alloy";
+
+const log = (...args: unknown[]) => console.log("[rt]", ...args);
+const warn = (...args: unknown[]) => console.warn("[rt]", ...args);
+const err = (...args: unknown[]) => console.error("[rt]", ...args);
 
 export type RealtimeState =
   | "idle"
@@ -48,13 +58,19 @@ export type ToolCallEvent = {
   arguments: Record<string, unknown>;
 };
 
+export type DebugEvent = {
+  ts: number;
+  type: string;
+  detail?: string;
+};
+
 type Callbacks = {
   onState?: (state: RealtimeState) => void;
   onTranscriptUpdate?: (turns: TranscriptTurn[]) => void;
   onToolCall?: (e: ToolCallEvent) => void;
   onError?: (msg: string) => void;
-  /** Stream de áudio do Jarbas para audio-reactive do orbe. */
   onOutputStream?: (stream: MediaStream) => void;
+  onDebugEvent?: (e: DebugEvent) => void;
 };
 
 export class RealtimeClient {
@@ -72,6 +88,7 @@ export class RealtimeClient {
   constructor(apiKey: string, callbacks: Callbacks = {}) {
     this.apiKey = apiKey;
     this.cb = callbacks;
+    log("modelo:", REALTIME_MODEL, "voz:", VOICE);
   }
 
   getState() {
@@ -80,14 +97,29 @@ export class RealtimeClient {
 
   private setState(next: RealtimeState) {
     if (this.state === next) return;
+    log("state:", this.state, "→", next);
     this.state = next;
     this.cb.onState?.(next);
   }
 
-  private updateTurn(id: string, role: "user" | "jarbas", patch: (t: TranscriptTurn) => TranscriptTurn) {
+  private debug(type: string, detail?: string) {
+    this.cb.onDebugEvent?.({ ts: Date.now(), type, detail });
+  }
+
+  private updateTurn(
+    id: string,
+    role: "user" | "jarbas",
+    patch: (t: TranscriptTurn) => TranscriptTurn,
+  ) {
     const idx = this.turns.findIndex((t) => t.id === id);
     if (idx === -1) {
-      const t: TranscriptTurn = patch({ id, role, text: "", done: false, timestamp: Date.now() });
+      const t: TranscriptTurn = patch({
+        id,
+        role,
+        text: "",
+        done: false,
+        timestamp: Date.now(),
+      });
       this.turns.push(t);
     } else {
       this.turns[idx] = patch(this.turns[idx]);
@@ -95,73 +127,136 @@ export class RealtimeClient {
     this.cb.onTranscriptUpdate?.([...this.turns]);
   }
 
-  /** Mint do ephemeral session token via proxy local. */
+  /**
+   * Cria sessão efêmera. Tenta /v1/realtime/sessions (estável) e cai
+   * para /v1/realtime/client_secrets se a primeira não existir.
+   */
   private async mintEphemeralKey(): Promise<string> {
-    const r = await fetch(`${PROXY_BASE}/v1/realtime/client_secrets`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-openai-key": this.apiKey,
-      },
-      body: JSON.stringify({
-        session: {
-          type: "realtime",
-          model: REALTIME_MODEL,
-          audio: {
-            output: { voice: VOICE },
-          },
-        },
-      }),
+    const body = JSON.stringify({
+      model: REALTIME_MODEL,
+      voice: VOICE,
     });
+    const headers = {
+      "Content-Type": "application/json",
+      "x-openai-key": this.apiKey,
+    };
+
+    log("mint: tentando /v1/realtime/sessions ...");
+    let r = await fetch(`${PROXY_BASE}/v1/realtime/sessions`, {
+      method: "POST",
+      headers,
+      body,
+    });
+
     if (!r.ok) {
       const text = await r.text();
-      throw new Error(`mint ephemeral failed (${r.status}): ${text}`);
+      warn("mint /sessions falhou:", r.status, text);
+      log("mint: tentando /v1/realtime/client_secrets ...");
+      r = await fetch(`${PROXY_BASE}/v1/realtime/client_secrets`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          session: {
+            type: "realtime",
+            model: REALTIME_MODEL,
+            audio: { output: { voice: VOICE } },
+          },
+        }),
+      });
+      if (!r.ok) {
+        const text2 = await r.text();
+        throw new Error(`mint failed (${r.status}): ${text2}`);
+      }
     }
+
     const data = await r.json();
-    // Resposta: { value: 'ek_...', expires_at: ... }
-    return data.value ?? data.client_secret?.value ?? "";
+    log("mint resposta:", data);
+    // Sessions: { client_secret: { value: 'ek_...' } }
+    // Client_secrets: { value: 'ek_...' }
+    const ephemeral = data?.client_secret?.value ?? data?.value ?? "";
+    if (!ephemeral) {
+      throw new Error("ephemeral key não encontrado na resposta: " + JSON.stringify(data));
+    }
+    log("ephemeral obtido (len " + ephemeral.length + ")");
+    return ephemeral;
   }
 
   async connect(): Promise<void> {
     try {
       this.setState("connecting");
+      this.debug("connect_start");
 
-      // 1. Mint ephemeral
+      // 1. Ephemeral
       const ephemeral = await this.mintEphemeralKey();
-      if (!ephemeral) throw new Error("ephemeral key vazio");
+      this.debug("ephemeral_ok");
 
       // 2. Mic
+      log("solicitando getUserMedia ...");
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false,
+        },
       });
       this.localStream = stream;
+      log("mic obtido, tracks:", stream.getAudioTracks().length);
+      this.debug("mic_ok");
 
       // 3. Peer connection
       const pc = new RTCPeerConnection();
       this.pc = pc;
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
 
-      // Áudio de saída — <audio> autoplay
+      pc.onconnectionstatechange = () => {
+        log("pc.connectionState:", pc.connectionState);
+        this.debug("pc_state", pc.connectionState);
+        if (pc.connectionState === "failed") {
+          this.cb.onError?.("Conexão WebRTC falhou");
+          this.setState("error");
+        }
+      };
+      pc.oniceconnectionstatechange = () => {
+        log("pc.iceConnectionState:", pc.iceConnectionState);
+      };
+
+      // Áudio de saída
       this.audioEl = new Audio();
       this.audioEl.autoplay = true;
       pc.ontrack = (e) => {
+        log("pc.ontrack — stream do modelo recebido");
         if (this.audioEl) this.audioEl.srcObject = e.streams[0];
         this.cb.onOutputStream?.(e.streams[0]);
+        this.debug("output_track");
       };
 
       // Data channel
       const dc = pc.createDataChannel("oai-events");
       this.dc = dc;
-      dc.onopen = () => this.configureSession();
+      dc.onopen = () => {
+        log("data channel ABERTO");
+        this.debug("dc_open");
+        this.configureSession();
+      };
+      dc.onclose = () => {
+        log("data channel fechou");
+        this.debug("dc_close");
+      };
+      dc.onerror = (e) => {
+        err("data channel error:", e);
+        this.debug("dc_error");
+        this.cb.onError?.("Data channel erro");
+      };
       dc.onmessage = (e) => this.handleEvent(e.data);
-      dc.onerror = () => this.cb.onError?.("data channel error");
 
-      // 4. SDP
+      // 4. SDP — endpoint estável /v1/realtime?model=...
+      log("criando offer SDP ...");
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
+      log("enviando offer SDP para /v1/realtime?model=" + REALTIME_MODEL);
 
       const sdpResp = await fetch(
-        `${PROXY_BASE}/v1/realtime/calls?model=${REALTIME_MODEL}`,
+        `${PROXY_BASE}/v1/realtime?model=${REALTIME_MODEL}`,
         {
           method: "POST",
           headers: {
@@ -171,51 +266,88 @@ export class RealtimeClient {
           body: offer.sdp ?? "",
         },
       );
+
       if (!sdpResp.ok) {
         const text = await sdpResp.text();
-        throw new Error(`SDP exchange failed (${sdpResp.status}): ${text}`);
+        // Fallback: tenta /v1/realtime/calls?model=...
+        warn("SDP /v1/realtime falhou:", sdpResp.status, text);
+        log("SDP: tentando /v1/realtime/calls ...");
+        const sdpResp2 = await fetch(
+          `${PROXY_BASE}/v1/realtime/calls?model=${REALTIME_MODEL}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/sdp",
+              "x-openai-key": ephemeral,
+            },
+            body: offer.sdp ?? "",
+          },
+        );
+        if (!sdpResp2.ok) {
+          const text2 = await sdpResp2.text();
+          throw new Error(`SDP failed (${sdpResp2.status}): ${text2}`);
+        }
+        const answerSDP = await sdpResp2.text();
+        await pc.setRemoteDescription({ type: "answer", sdp: answerSDP });
+      } else {
+        const answerSDP = await sdpResp.text();
+        await pc.setRemoteDescription({ type: "answer", sdp: answerSDP });
       }
-      const answerSDP = await sdpResp.text();
-      await pc.setRemoteDescription({ type: "answer", sdp: answerSDP });
+      log("SDP exchange OK");
+      this.debug("sdp_ok");
 
       this.setState("idle");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      err("connect falhou:", msg);
+      this.debug("connect_error", msg);
       this.setState("error");
       this.cb.onError?.(msg);
-      throw err;
+      throw e;
     }
   }
 
   private configureSession() {
-    if (!this.dc || this.dc.readyState !== "open") return;
+    if (!this.dc || this.dc.readyState !== "open") {
+      warn("configureSession: dc não está open");
+      return;
+    }
+    // Formato canônico documentado da Realtime API
     const update = {
       type: "session.update",
       session: {
-        type: "realtime",
+        modalities: ["text", "audio"],
         instructions: JARBAS_SYSTEM_PROMPT,
-        audio: {
-          output: { voice: VOICE },
-          input: {
-            transcription: { model: "whisper-1" },
-            turn_detection: {
-              type: "server_vad",
-              threshold: 0.5,
-              prefix_padding_ms: 300,
-              silence_duration_ms: 600,
-            },
-          },
+        voice: VOICE,
+        input_audio_format: "pcm16",
+        output_audio_format: "pcm16",
+        input_audio_transcription: { model: "whisper-1" },
+        turn_detection: {
+          type: "server_vad",
+          threshold: 0.5,
+          prefix_padding_ms: 300,
+          silence_duration_ms: 600,
+          create_response: true,
         },
         tools: REALTIME_TOOLS,
         tool_choice: "auto",
+        temperature: 0.8,
       },
     };
+    log("enviando session.update");
     this.dc.send(JSON.stringify(update));
+    this.debug("session_update");
+
+    // Auto-greeting: pede para Jarbas se apresentar imediatamente.
+    setTimeout(() => this.triggerGreeting(), 800);
   }
 
-  /** Envia mensagem programática ao Jarbas (usado para greeting inicial). */
   sendUserText(text: string) {
-    if (!this.dc || this.dc.readyState !== "open") return;
+    if (!this.dc || this.dc.readyState !== "open") {
+      warn("sendUserText ignorado: dc não está open");
+      return;
+    }
+    log("sendUserText:", text);
     this.dc.send(
       JSON.stringify({
         type: "conversation.item.create",
@@ -229,7 +361,6 @@ export class RealtimeClient {
     this.dc.send(JSON.stringify({ type: "response.create" }));
   }
 
-  /** Envia o resultado de uma tool de volta ao modelo. */
   sendToolResult(callId: string, output: unknown) {
     if (!this.dc || this.dc.readyState !== "open") return;
     this.dc.send(
@@ -246,14 +377,23 @@ export class RealtimeClient {
   }
 
   private handleEvent(raw: string) {
-    let ev: { type: string;[key: string]: unknown };
+    let ev: { type: string; [k: string]: unknown };
     try {
       ev = JSON.parse(raw);
     } catch {
       return;
     }
 
+    // Log de TODOS os tipos de evento (compacto)
+    log("evt:", ev.type);
+    this.debug(ev.type);
+
     switch (ev.type) {
+      case "session.created":
+      case "session.updated":
+        log("session info:", ev.session);
+        break;
+
       case "input_audio_buffer.speech_started": {
         this.setState("listening");
         const id = `user-${Date.now()}`;
@@ -261,14 +401,16 @@ export class RealtimeClient {
         this.updateTurn(id, "user", (t) => ({ ...t, text: "" }));
         break;
       }
-      case "input_audio_buffer.speech_stopped": {
+
+      case "input_audio_buffer.speech_stopped":
         this.setState("thinking");
         break;
-      }
+
       case "conversation.item.input_audio_transcription.delta":
       case "conversation.item.input_audio_transcription.completed": {
         const id = this.currentUserTurnId ?? `user-${Date.now()}`;
-        const text = (ev["transcript"] as string) ?? (ev["delta"] as string) ?? "";
+        const text =
+          (ev["transcript"] as string) ?? (ev["delta"] as string) ?? "";
         const done = ev.type.endsWith(".completed");
         this.updateTurn(id, "user", (t) => ({
           ...t,
@@ -277,23 +419,29 @@ export class RealtimeClient {
         }));
         break;
       }
+
       case "response.created": {
         const id = `jarbas-${Date.now()}`;
         this.currentJarbasTurnId = id;
         this.updateTurn(id, "jarbas", (t) => ({ ...t, text: "" }));
         break;
       }
-      case "response.output_audio.delta": {
-        // Cobre primeiro pacote de áudio do modelo
+
+      // Aceita ambos os nomes (legacy + GA)
+      case "response.audio.delta":
+      case "response.output_audio.delta":
         if (this.state !== "speaking") this.setState("speaking");
         break;
-      }
+
+      case "response.audio_transcript.delta":
       case "response.output_audio_transcript.delta": {
         const id = this.currentJarbasTurnId ?? `jarbas-${Date.now()}`;
         const delta = (ev["delta"] as string) ?? "";
         this.updateTurn(id, "jarbas", (t) => ({ ...t, text: t.text + delta }));
         break;
       }
+
+      case "response.audio_transcript.done":
       case "response.output_audio_transcript.done": {
         const id = this.currentJarbasTurnId;
         if (id) {
@@ -301,54 +449,56 @@ export class RealtimeClient {
         }
         break;
       }
+
       case "response.function_call_arguments.done": {
         try {
           const args = JSON.parse((ev["arguments"] as string) ?? "{}");
-          this.cb.onToolCall?.({
-            callId: ev["call_id"] as string,
-            name: ev["name"] as string,
-            arguments: args,
-          });
-          // Devolve confirmação para o modelo (vazia, side-effect já aconteceu)
-          this.sendToolResult(ev["call_id"] as string, { status: "ok" });
-        } catch (err) {
-          this.cb.onError?.(`tool parse: ${err instanceof Error ? err.message : err}`);
+          const callId = ev["call_id"] as string;
+          const name = ev["name"] as string;
+          log("tool call:", name, args);
+          this.cb.onToolCall?.({ callId, name, arguments: args });
+          this.sendToolResult(callId, { status: "ok" });
+        } catch (e) {
+          err("tool parse:", e);
         }
         break;
       }
-      case "response.done": {
+
+      case "response.done":
         if (this.state === "speaking" || this.state === "thinking") {
           this.setState("idle");
         }
         break;
-      }
+
       case "error": {
-        const msg = ((ev["error"] as { message?: string })?.message) ?? "erro desconhecido";
+        const errObj = ev["error"] as { message?: string; type?: string } | undefined;
+        const msg = errObj?.message ?? "erro desconhecido";
+        err("ERROR event:", errObj);
         this.cb.onError?.(msg);
         break;
       }
+
       default:
-        // Outros eventos ignorados; deixar logs para debug em desenvolvimento
-        if (process.env.NODE_ENV !== "production") {
-          // console.debug("[realtime]", ev.type);
-        }
+        // Outros eventos não tratados — só logam acima
+        break;
     }
   }
 
-  /** Convenience: dispara hint para Jarbas se apresentar. */
   triggerGreeting(extra?: string) {
     this.sendUserText(
       extra ??
-        "Apresente-se brevemente, em uma frase. Estamos no telão e a plateia está olhando.",
+        "Olá Jarbas. Apresente-se brevemente em uma frase, depois pergunte como posso te ajudar a apresentar.",
     );
   }
 
-  /** Convenience: pede para Jarbas mostrar uma seção. */
   promptShowSection(section: SectionId) {
-    this.sendUserText(`Mostre a seção '${section}' agora — fala uma frase curta de transição.`);
+    this.sendUserText(
+      `Mostre a seção '${section}' agora — fala uma frase curta de transição.`,
+    );
   }
 
   disconnect() {
+    log("disconnect");
     this.dc?.close();
     this.pc?.close();
     this.localStream?.getTracks().forEach((t) => t.stop());

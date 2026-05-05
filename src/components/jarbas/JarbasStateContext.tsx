@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useRealtime } from "@/realtime/useRealtime";
 import type {
+  DebugEvent,
   RealtimeState,
   ToolCallEvent,
   TranscriptTurn,
@@ -24,6 +25,7 @@ type Ctx = {
   state: RealtimeState;
   turns: TranscriptTurn[];
   error: string | null;
+  events: DebugEvent[];
   apiKey: string | null;
   setApiKey: (k: string | null) => void;
   connect: () => Promise<void>;
@@ -161,6 +163,7 @@ export function JarbasProvider({ children }: { children: ReactNode }) {
       state: realtime.state,
       turns: realtime.turns,
       error: realtime.error,
+      events: realtime.events,
       apiKey: realtime.apiKey,
       setApiKey: realtime.setApiKey,
       connect: realtime.connect,

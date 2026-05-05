@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from "react";
 import { JarbasProvider, useJarbas } from "@/components/jarbas/JarbasStateContext";
 import Transcript from "@/components/transcript/Transcript";
 import SectionStage from "@/components/sections/SectionStage";
+import DebugPanel from "@/components/jarbas/DebugPanel";
 import type { SectionId } from "@/realtime/tools";
 
 const JarbasScene = dynamic(() => import("@/components/jarbas/JarbasScene"), {
@@ -14,7 +15,7 @@ const JarbasScene = dynamic(() => import("@/components/jarbas/JarbasScene"), {
 /**
  * Wrapper client da rota /apresentacao. Monta JarbasProvider, cena 3D
  * persistente, transcript live, section stage (invocada por tool call
- * ou hotkey), e binda hotkeys de controle do apresentador.
+ * ou hotkey), painel de debug, e binda hotkeys de controle.
  */
 export default function ApresentacaoClient({ children }: { children: ReactNode }) {
   return (
@@ -22,6 +23,7 @@ export default function ApresentacaoClient({ children }: { children: ReactNode }
       <JarbasScene />
       <SectionStage />
       <Transcript />
+      <DebugPanel />
       <HotkeysBinder />
       {children}
     </JarbasProvider>
@@ -41,7 +43,7 @@ const SECTION_HOTKEYS: Record<string, SectionId> = {
 };
 
 function HotkeysBinder() {
-  const { connect, disconnect, state, sendUserText, showSection, triggerGreeting } = useJarbas();
+  const { connect, state, sendUserText, showSection, triggerGreeting } = useJarbas();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -55,21 +57,17 @@ function HotkeysBinder() {
         return;
       }
 
-      // Espaço = saudação inicial / pedir que Jarbas se apresente
+      // Espaço = força saudação
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
-        if (state === "idle" || state === "speaking") {
-          triggerGreeting();
-        }
+        triggerGreeting();
         return;
       }
 
-      // R = reconectar (errors)
+      // R = reconectar
       if ((e.key === "r" || e.key === "R") && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        if (state === "error" || state === "disconnected") {
-          connect().catch(() => {});
-        }
+        connect().catch(() => {});
         return;
       }
 
@@ -80,7 +78,6 @@ function HotkeysBinder() {
         return;
       }
 
-      // Hotkeys de seção (manual override)
       const id = SECTION_HOTKEYS[e.key.toLowerCase()];
       if (id) {
         e.preventDefault();
@@ -88,7 +85,6 @@ function HotkeysBinder() {
         else showSection(id);
       }
 
-      // F = forçar Jarbas falar a frase final
       if ((e.key === "f" || e.key === "F") && !e.ctrlKey) {
         e.preventDefault();
         sendUserText("Mostre a seção 'fechamento' e diga a frase final.");
@@ -97,7 +93,7 @@ function HotkeysBinder() {
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [connect, disconnect, state, sendUserText, showSection, triggerGreeting]);
+  }, [connect, state, sendUserText, showSection, triggerGreeting]);
 
   return null;
 }

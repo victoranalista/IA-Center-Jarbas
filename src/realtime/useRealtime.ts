@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   RealtimeClient,
+  type DebugEvent,
   type RealtimeState,
   type ToolCallEvent,
   type TranscriptTurn,
@@ -19,6 +20,8 @@ export type UseRealtimeReturn = {
   state: RealtimeState;
   turns: TranscriptTurn[];
   error: string | null;
+  /** Últimos eventos do data channel para debug visual. */
+  events: DebugEvent[];
   /** API key atual (lê de localStorage; null se ausente). */
   apiKey: string | null;
   setApiKey: (key: string | null) => void;
@@ -36,6 +39,7 @@ export function useRealtime(opts: UseRealtimeOptions = {}): UseRealtimeReturn {
   const [state, setState] = useState<RealtimeState>("idle");
   const [turns, setTurns] = useState<TranscriptTurn[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [events, setEvents] = useState<DebugEvent[]>([]);
   const [apiKey, setApiKeyState] = useState<string | null>(null);
   const clientRef = useRef<RealtimeClient | null>(null);
   const optsRef = useRef(opts);
@@ -74,12 +78,14 @@ export function useRealtime(opts: UseRealtimeOptions = {}): UseRealtimeReturn {
       clientRef.current.disconnect();
     }
     setError(null);
+    setEvents([]);
     const client = new RealtimeClient(apiKey, {
       onState: (s) => setState(s),
       onTranscriptUpdate: (t) => setTurns(t),
       onToolCall: (e) => optsRef.current.onToolCall?.(e),
       onError: (msg) => setError(msg),
       onOutputStream: (s) => optsRef.current.onOutputStream?.(s),
+      onDebugEvent: (e) => setEvents((prev) => [...prev.slice(-49), e]),
     });
     clientRef.current = client;
     try {
@@ -113,6 +119,7 @@ export function useRealtime(opts: UseRealtimeOptions = {}): UseRealtimeReturn {
     state,
     turns,
     error,
+    events,
     apiKey,
     setApiKey,
     connect,
