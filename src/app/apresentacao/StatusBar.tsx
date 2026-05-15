@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useJarbas } from "@/components/jarbas/JarbasStateContext";
 
 /**
@@ -13,13 +13,20 @@ import { useJarbas } from "@/components/jarbas/JarbasStateContext";
 export default function StatusBar() {
   const { state, error, apiKey, connect } = useJarbas();
 
+  // apiKey é hidratado em um useEffect dentro de useRealtime, então no
+  // primeiro render aqui ele ainda é null. Reagir à transição null→key
+  // garante que conectamos assim que a chave fica disponível.
+  const triedRef = useRef(false);
   useEffect(() => {
-    if (apiKey && (state === "idle" || state === "disconnected")) {
+    if (
+      !triedRef.current &&
+      apiKey &&
+      (state === "idle" || state === "disconnected")
+    ) {
+      triedRef.current = true;
       connect().catch(() => {});
     }
-    // Só na primeira montagem; reconexões via hotkey R
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [apiKey, state, connect]);
 
   if (state === "error") {
     return (

@@ -9,6 +9,7 @@ export type SectionId =
   | "rh"
   | "admin"
   | "marketing"
+  | "seguranca"
   | "suprimentos"
   | "solar"
   | "visao"
@@ -20,6 +21,7 @@ export const SECTION_IDS: SectionId[] = [
   "rh",
   "admin",
   "marketing",
+  "seguranca",
   "suprimentos",
   "solar",
   "visao",
@@ -57,6 +59,7 @@ export const SECTION_TITLES: Record<SectionId, string> = {
   rh: "Recursos Humanos",
   admin: "Gestão Administrativa",
   marketing: "Marketing",
+  seguranca: "Segurança do Trabalho",
   suprimentos: "Suprimentos",
   solar: "Engenharia · Usinas Solares",
   visao: "Visão IA Center · Hoje vs em 12 meses",

@@ -25,7 +25,9 @@ const PROXY_BASE =
 const REALTIME_MODEL =
   process.env.NEXT_PUBLIC_REALTIME_MODEL || "gpt-realtime";
 
-const VOICE = process.env.NEXT_PUBLIC_REALTIME_VOICE || "marin";
+// Voz masculina grave (PT-BR). Override via NEXT_PUBLIC_REALTIME_VOICE.
+// Opções masculinas/neutras-graves: cedar, ash, echo, verse, ballad.
+const VOICE = process.env.NEXT_PUBLIC_REALTIME_VOICE || "cedar";
 
 const log = (...args: unknown[]) => console.log("[rt]", ...args);
 const warn = (...args: unknown[]) => console.warn("[rt]", ...args);
@@ -307,7 +309,11 @@ export class RealtimeClient {
             },
           },
           output: {
-            format: { type: "audio/pcm" },
+            // GA exige rate no output.format também (não só no input).
+            // Sem ele a OpenAI rejeita o session.update inteiro com
+            // missing_required_parameter e a sessão cai pros defaults
+            // (prompt genérico em inglês, zero tools).
+            format: { type: "audio/pcm", rate: 24000 },
             voice: VOICE,
           },
         },
@@ -477,7 +483,7 @@ export class RealtimeClient {
   triggerGreeting(extra?: string) {
     this.sendUserText(
       extra ??
-        "Olá Jarbas. Apresente-se brevemente em uma frase, depois pergunte como posso te ajudar a apresentar.",
+        "Jarbas, se apresenta em UMA frase curta e diga que vai esperar eu te chamar. Nada mais — não faça pergunta, não dê introdução longa.",
     );
   }
 

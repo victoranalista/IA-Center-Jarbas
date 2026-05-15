@@ -37,6 +37,7 @@ const SECTION_HOTKEYS: Record<string, SectionId> = {
   "4": "marketing",
   "5": "suprimentos",
   "6": "solar",
+  "7": "seguranca",
   q: "visao",
   w: "fechamento",
   "0": "limpar",

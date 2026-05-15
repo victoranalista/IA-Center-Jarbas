@@ -27,7 +27,7 @@ const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:3000/",
 ]);
 
-const server = http.createServer((req, res) => {
+const handler = (req, res) => {
   const origin = req.headers.origin ?? "";
   // CORS preflight
   if (req.method === "OPTIONS") {
@@ -83,11 +83,21 @@ const server = http.createServer((req, res) => {
       headers,
     },
     (upRes) => {
+      // A OpenAI às vezes manda seus próprios headers CORS (ex.: '*' em
+      // /v1/realtime/calls). Se mantemos esses E adicionamos os nossos,
+      // o browser vê dois Allow-Origin e rejeita. Limpa antes de injetar.
+      const cleaned = { ...upRes.headers };
+      delete cleaned["access-control-allow-origin"];
+      delete cleaned["access-control-allow-credentials"];
+      delete cleaned["access-control-allow-methods"];
+      delete cleaned["access-control-allow-headers"];
+      delete cleaned["access-control-expose-headers"];
+      delete cleaned["access-control-max-age"];
       const corsHeaders = {
         "Access-Control-Allow-Origin": origin || "http://localhost:3000",
         "Access-Control-Expose-Headers": "*",
       };
-      const headersOut = { ...upRes.headers, ...corsHeaders };
+      const headersOut = { ...cleaned, ...corsHeaders };
       res.writeHead(upRes.statusCode ?? 502, headersOut);
       upRes.pipe(res);
     },
@@ -103,15 +113,26 @@ const server = http.createServer((req, res) => {
   });
 
   req.pipe(upstream);
-});
+};
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`[proxy] OpenAI CORS proxy listening on http://127.0.0.1:${PORT}`);
-  console.log(`[proxy] Forwards to https://api.openai.com with CORS allow-list`);
+// Dual-stack local-only: bind explícito em 127.0.0.1 (IPv4) e ::1 (IPv6).
+// Chrome no Windows resolve `localhost` como ::1 — sem o socket IPv6 o
+// fetch do navegador falha com "Failed to fetch". Os dois bindings são
+// loopback, então nenhuma interface de rede da LAN fica exposta.
+const serverV4 = http.createServer(handler);
+const serverV6 = http.createServer(handler);
+
+serverV4.listen(PORT, "127.0.0.1", () => {
+  console.log(`[proxy] listening on http://127.0.0.1:${PORT}`);
 });
+serverV6.listen(PORT, "::1", () => {
+  console.log(`[proxy] listening on http://[::1]:${PORT}`);
+});
+console.log(`[proxy] Forwards to https://api.openai.com with CORS allow-list`);
 
 process.on("SIGINT", () => {
   console.log("[proxy] shutting down");
-  server.close();
+  serverV4.close();
+  serverV6.close();
   process.exit(0);
 });

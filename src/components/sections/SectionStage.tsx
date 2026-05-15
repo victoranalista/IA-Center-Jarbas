@@ -92,6 +92,16 @@ const SECTIONS: Partial<Record<SectionId, SectionData>> = {
       />
     ),
   },
+  seguranca: {
+    kicker: "SEGURANÇA DO TRABALHO",
+    title: "NR-10 sob controle · risco previsto",
+    body: (
+      <RepetitiveCard
+        before="planilha de NR-10 · vencimento na sorte · acidente vira surpresa"
+        after="IA monitora cada certificado · alerta antes de vencer · prevê risco no canteiro"
+      />
+    ),
+  },
   suprimentos: {
     kicker: "SUPRIMENTOS",
     title: "Cotação automática",
@@ -104,11 +114,11 @@ const SECTIONS: Partial<Record<SectionId, SectionData>> = {
   },
   solar: {
     kicker: "ENGENHARIA · USINAS SOLARES",
-    title: "Manutenção preditiva",
+    title: "SCADA + IA preditiva",
     body: (
       <RepetitiveCard
-        before="12 inversores monitorados manualmente · falha vira surpresa"
-        after="IA detecta degradação · alerta proativo · OS gerada"
+        before="SCADA mostra tudo · alguém precisa olhar · falha vira surpresa"
+        after="IA lê o SCADA 24/7 · prediz inversor caindo · OS antes do problema"
       />
     ),
   },
